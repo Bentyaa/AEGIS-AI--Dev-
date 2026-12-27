@@ -20,7 +20,7 @@ export function looksLikeInjection(text: string): boolean {
 /** Phase 7 rule-based spam/raid monitor. No AI per message, no message content required. */
 export interface MonitorAlert { kind: "message_flood" | "mention_flood" | "join_raid"; guildId: string; userId?: string; detail: string; at: number }
 export interface MonitorConfig { floodCount: number; floodWindowMs: number; mentionLimit: number; raidJoins: number; raidWindowMs: number; cooldownMs: number }
-export const DEFAULT_MONITOR: MonitorConfig = { floodCount: 6, floodWindowMs: 10_000, mentionLimit: 6, raidJoins: 8, raidWindowMs: 30_000, cooldownMs: 60_000 };
+export const DEFAULT_MONITOR: MonitorConfig = { floodCount: 5, floodWindowMs: 15_000, mentionLimit: 6, raidJoins: 8, raidWindowMs: 30_000, cooldownMs: 60_000 };
 export class SpamMonitor {
   private messages = new Map<string, number[]>();
   private joins = new Map<string, number[]>();

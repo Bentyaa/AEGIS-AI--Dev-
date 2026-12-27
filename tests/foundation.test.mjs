@@ -51,12 +51,12 @@ test("spam monitor: flood, mention, raid, cooldown, window expiry", async () => 
   const { SpamMonitor } = await import("../packages/security/dist/index.js");
   const m = new SpamMonitor();
   let alert;
-  for (let i = 0; i < 6; i++) alert = m.recordMessage("g1", "u1", 0, 1000 + i * 100);
+  for (let i = 0; i < 5; i++) alert = m.recordMessage("g1", "u1", 0, 1000 + i * 100);
   assert.equal(alert.kind, "message_flood");
   assert.equal(m.recordMessage("g1", "u1", 0, 2000), undefined); // cooldown
   assert.equal(m.recordMessage("g1", "u2", 9, 2000).kind, "mention_flood");
   const slow = new SpamMonitor();
-  for (let i = 0; i < 6; i++) assert.equal(slow.recordMessage("g1", "u1", 0, i * 5000), undefined); // spread out
+  for (let i = 0; i < 5; i++) assert.equal(slow.recordMessage("g1", "u1", 0, i * 6000), undefined); // spread out
   let raid;
   for (let i = 0; i < 8; i++) raid = m.recordJoin("g1", 5000 + i * 100);
   assert.equal(raid.kind, "join_raid");
