@@ -44,3 +44,15 @@ test("openai provider refuses without key", () => {
   assert.throws(() => new OpenAiPlanProvider(), /OPENAI_API_KEY/);
   if (old) process.env.OPENAI_API_KEY = old;
 });
+test("mock parses mention target, reason, timeout minutes", async () => {
+  const r = await engine().plan("g1", "u1", "timeout <@123456789012345678> 30 menit karena spam", "id");
+  assert.equal(r.plan.steps[0].action, "member.timeout");
+  assert.equal(r.plan.steps[0].targetId, "123456789012345678");
+  assert.equal(r.plan.steps[0].params.minutes, 30);
+  assert.equal(r.decisions[0].kind, "approval_required");
+});
+test("warn is low risk allow", async () => {
+  const r = await engine().plan("g1", "u1", "warn <@123456789012345678> karena caps", "id");
+  assert.equal(r.plan.steps[0].action, "member.warn");
+  assert.equal(r.decisions[0].kind, "allow");
+});

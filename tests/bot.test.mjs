@@ -62,3 +62,20 @@ test("executePlan: create runs, ban waits approval, audit recorded", async () =>
   assert.match(out2, /butuh approval/);
   assert.equal(auditLog.filter((a) => a.guildId === "g1").length >= 2, true);
 });
+test("approval pending stored; self-approve and reuse rejected by policy", async () => {
+  const { executePlan, pendingApprovals } = await import("../apps/discord-bot/dist/bot.js");
+  const { AiEngine, MockPlanProvider, BudgetTracker } = await import("../packages/ai-engine/dist/index.js");
+  const { PolicyEngine } = await import("../packages/policy-engine/dist/index.js");
+  const policy = new PolicyEngine();
+  const engine = new AiEngine(new MockPlanProvider(), policy, new BudgetTracker(100000));
+  const exec = { snapshot: () => "s", channels: () => "#g", createChannel: async () => "ok", moderate: async () => "warned" };
+  const r = await engine.plan("g1", "requester", "ban <@123456789012345678> karena spam", "id");
+  const out = await executePlan(r, "g1", "requester", exec);
+  assert.match(out, /butuh approval/);
+  const pending = [...pendingApprovals.values()].find((p) => p.action === "member.ban" && p.targetId);
+  assert.ok(pending);
+  const req = { guildId: "g1", actorId: "requester", action: pending.action, targetId: pending.targetId, params: pending.params };
+  assert.throws(() => policy.consumeApproval(pending.approvalId, req, "requester"), /self-approved/);
+  policy.consumeApproval(pending.approvalId, req, "admin2");
+  assert.throws(() => policy.consumeApproval(pending.approvalId, req, "admin2"), /already used/);
+});

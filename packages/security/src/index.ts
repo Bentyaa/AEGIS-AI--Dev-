@@ -4,7 +4,7 @@ export const HIGH_RISK_ACTIONS = new Set(["member.kick","member.ban","member.unb
 export function riskForAction(action: string): RiskLevel {
   if (HIGH_RISK_ACTIONS.has(action)) return 3;
   if (action.endsWith(".delete") || action.includes("timeout")) return 2;
-  if (action.endsWith(".create") || action.endsWith(".update") || action.endsWith(".assign")) return 1;
+  if (action.endsWith(".create") || action.endsWith(".update") || action.endsWith(".assign") || action.endsWith(".warn")) return 1;
   return 0;
 }
 /** Bot may only act on targets strictly below its highest role; actor must outrank target too. */

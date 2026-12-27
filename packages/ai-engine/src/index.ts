@@ -53,8 +53,13 @@ export class MockPlanProvider implements PlanProvider {
     let steps = [step("server.read", id ? "Baca ringkasan server" : "Read server summary")];
     if (/channel|kanal/.test(t) && /list|daftar|tampil|show/.test(t)) steps = [step("channel.list", id ? "Daftar channel" : "List channels")];
     else if (/buat|create/.test(t) && /channel|kanal/.test(t)) { const name = t.match(/(?:channel|kanal)\s+([a-z0-9-]+)/)?.[1] ?? "baru"; steps = [{ action: "channel.create", params: { name }, reason: id ? "Buat channel" : "Create channel" }]; }
-    else if (/\bban\b/.test(t)) steps = [step("member.ban", id ? "Ban member (butuh approval)" : "Ban member (approval required)")];
-    else if (/\bkick\b/.test(t)) steps = [step("member.kick", id ? "Kick member (butuh approval)" : "Kick member (approval required)")];
+    else if (/\b(ban|kick|timeout|warn|peringatkan)\b/.test(t)) {
+      const action = /\bban\b/.test(t) ? "member.ban" : /\bkick\b/.test(t) ? "member.kick" : /timeout/.test(t) ? "member.timeout" : "member.warn";
+      const targetId = input.instruction.match(/<@!?(\d{5,})>/)?.[1] ?? input.instruction.match(/\b(\d{15,})\b/)?.[1];
+      const minutes = Number(t.match(/(\d+)\s*(menit|minute|min)/)?.[1] ?? 10);
+      const reason = input.instruction.split(/karena|because|alasan:?/i)[1]?.trim().slice(0, 200) || "AEGIS moderation";
+      steps = [{ action, ...(targetId ? { targetId } : {}), params: { reason, minutes }, reason: id ? "Moderasi (approval sesuai risiko)" : "Moderation (approval by risk)" }];
+    }
     const plan = PlanSchema.parse({ locale: input.locale, summary: id ? "Rencana dibuat" : "Plan created", steps });
     return { plan, inputTokens: Math.ceil(input.instruction.length / 4), outputTokens: 40 };
   }

@@ -12,3 +12,4 @@ Phase 3: test 16/16 ✅ termasuk API e2e lokal dan migration SQL di PGlite. pris
 Phase 4: test 24/24 ✅ (mock provider; OpenAI nyata belum, menunggu API key).
 Phase 5: test 26/26 ✅ lokal; uji Discord nyata /aegis ask menunggu Bent.
 Phase 5 ACCEPTED: uji Discord nyata dari workspace Muse, #pengumuman dibuat via /aegis ask, status ping 85ms.
+Phase 6: test 29/29 ✅ lokal; uji Discord nyata menunggu token baru + target aman.
