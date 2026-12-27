@@ -1,0 +1,5 @@
+# PROJECT_STATUS — AEGIS AI
+- Phase 0 ✅ · Phase 1 ✅ · Phase 2 ✅ ACCEPTED 2026-12-28 (uji nyata Windows Bent, ping 263ms).
+- Bot: discord.js 14.29.0, /aegis status|server|channels read-only, intent Guilds saja, hanya dev guild.
+- EVOSTATE production: tidak diubah, Carl-bot/Ticket Tool tidak diganggu.
+- Phase 3 ✅ lokal 2026-12-28 (Nest API + Prisma schema/migration teruji PGlite, test 16/16); Postgres nyata + prisma generate menunggu Windows/cloud. Phase 4 ✅ lokal 2026-12-28 (AI engine mock+OpenAI provider, test 24/24; OpenAI nyata menunggu API key). Phase 5 ✅ lokal 2026-12-28 (/aegis ask + channel.create, test 26/26); ACCEPTED uji nyata 2026-12-28 dari workspace Muse (#pengumuman dibuat, ping 85ms). Bot distop atas permintaan Bent 05:20 WIB; token wajib reset. Repo GitHub belum diputuskan.

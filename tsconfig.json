@@ -1,0 +1,35 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/shared"
+    },
+    {
+      "path": "packages/observability"
+    },
+    {
+      "path": "packages/security"
+    },
+    {
+      "path": "packages/policy-engine"
+    },
+    {
+      "path": "packages/database"
+    },
+    {
+      "path": "packages/discord-integration"
+    },
+    {
+      "path": "packages/ai-engine"
+    },
+    {
+      "path": "apps/discord-bot"
+    },
+    {
+      "path": "apps/api"
+    },
+    {
+      "path": "apps/dashboard"
+    }
+  ]
+}

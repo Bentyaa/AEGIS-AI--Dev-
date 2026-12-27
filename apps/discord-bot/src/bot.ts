@@ -1,0 +1,141 @@
+import { existsSync, readFileSync } from "node:fs";
+import { ChannelType, Client, Events, GatewayIntentBits, REST, Routes, SlashCommandBuilder, type ChatInputCommandInteraction, type Guild } from "discord.js";
+import { AiEngine, BudgetTracker, type PlanResult } from "@aegis/ai-engine";
+import { AegisError, guildId, parseEnv, type Env } from "@aegis/shared";
+import { createLogger, type Logger } from "@aegis/observability";
+import { listChannels, snapshotGuild, type GuildLike } from "@aegis/discord-integration";
+import { PolicyEngine } from "@aegis/policy-engine";
+
+/** Least privilege: Guilds only. No GuildMembers (memberCount comes with guild), no MessageContent. */
+export const INTENTS = [GatewayIntentBits.Guilds] as const;
+export const SUBCOMMANDS = ["status", "server", "channels", "ask"] as const;
+export type Subcommand = (typeof SUBCOMMANDS)[number];
+
+export function buildCommands(): unknown[] {
+  const cmd = new SlashCommandBuilder().setName("aegis").setDescription("AEGIS AI read-only tools");
+  for (const sub of SUBCOMMANDS) {
+    if (sub === "ask") cmd.addSubcommand((s) => s.setName(sub).setDescription("Minta AEGIS merencanakan + menjalankan aksi aman").addStringOption((o) => o.setName("instruction").setDescription("Instruksi Bahasa Indonesia/English").setRequired(true).setMaxLength(500)));
+    else cmd.addSubcommand((s) => s.setName(sub).setDescription("AEGIS " + sub + " (read-only)"));
+  }
+  return [cmd.toJSON()];
+}
+export interface BotConfig { token: string; clientId: string; devGuildId: string }
+export function requireBotConfig(env: Env): BotConfig {
+  const missing = [!env.DISCORD_TOKEN && "DISCORD_TOKEN", !env.DISCORD_CLIENT_ID && "DISCORD_CLIENT_ID", !env.DISCORD_DEV_GUILD_ID && "DISCORD_DEV_GUILD_ID"].filter(Boolean);
+  if (missing.length) throw new AegisError("CONFIG_MISSING", "missing env: " + missing.join(", "));
+  return { token: env.DISCORD_TOKEN!, clientId: env.DISCORD_CLIENT_ID!, devGuildId: env.DISCORD_DEV_GUILD_ID! };
+}
+function toGuildLike(g: Guild): GuildLike {
+  return { id: g.id, name: g.name, memberCount: g.memberCount, roleCount: g.roles.cache.size,
+    channels: [...g.channels.cache.values()].map((c) => ({ id: c.id, name: c.name, type: c.type, parentId: c.parentId })) };
+}
+export function formatReply(sub: Subcommand, g: GuildLike, expectedGuildId: string, botTag: string, wsPing: number): string {
+  if (sub === "status") return "AEGIS online sebagai " + botTag + " · gateway ping " + wsPing + "ms · guild " + expectedGuildId;
+  if (sub === "server") { const s = snapshotGuild(g, expectedGuildId); return s.name + " · " + s.memberCount + " member · " + s.channelCount + " channel · " + s.roleCount + " role"; }
+  if (sub === "ask") return "Gunakan /aegis ask instruction:...";
+  const ch = listChannels(g, expectedGuildId);
+  return ch.slice(0, 50).map((c) => "#" + c.name).join("\n") || "(tidak ada channel terlihat)";
+}
+
+export interface AuditEntry { at: string; guildId: string; actorId: string; action: string; outcome: string }
+export const auditLog: AuditEntry[] = [];
+export interface GuildExecutor { snapshot(): string; channels(): string; createChannel(name: string): Promise<string> }
+/** Execute an AI plan: only policy-allowed known actions run; approval/deny steps are reported, never executed. Every step is audited. */
+export async function executePlan(result: PlanResult, guildIdStr: string, actorId: string, exec: GuildExecutor): Promise<string> {
+  const lines: string[] = [];
+  for (const [i, step] of result.plan.steps.entries()) {
+    const decision = result.decisions[i]!;
+    let outcome: string;
+    if (decision.kind === "approval_required") outcome = "⏳ " + step.action + " butuh approval manusia, tidak dijalankan.";
+    else if (decision.kind === "deny") outcome = "⛔ " + step.action + " ditolak policy (" + decision.reason + ").";
+    else if (step.action === "server.read") outcome = "✅ " + exec.snapshot();
+    else if (step.action === "channel.list") outcome = "✅ Channel:\n" + exec.channels();
+    else if (step.action === "channel.create") outcome = "✅ " + await exec.createChannel(String(step.params.name ?? "baru"));
+    else outcome = "⚠️ " + step.action + " belum didukung executor Phase 5.";
+    auditLog.push({ at: new Date().toISOString(), guildId: guildIdStr, actorId, action: step.action, outcome: decision.kind });
+    lines.push(outcome);
+  }
+  lines.push("— provider " + result.provider + " · tier " + result.tier + " · " + (result.inputTokens + result.outputTokens) + " token · estimasi $" + result.costUsd.toFixed(4));
+  return lines.join("\n").slice(0, 1900);
+}
+export interface BotHandle { client: Client; start(): Promise<void>; stop(): Promise<void> }
+export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bot"), policy = new PolicyEngine()): BotHandle {
+  const client = new Client({ intents: [...INTENTS] });
+  client.once(Events.ClientReady, (c) => log.info("ready", { user: c.user.tag, guilds: c.guilds.cache.size }));
+  client.on(Events.ShardDisconnect, (e, id) => log.warn("gateway disconnect", { shard: id, code: e.code }));
+  client.on(Events.ShardResume, (id) => log.info("gateway resumed", { shard: id }));
+  client.on(Events.ShardReconnecting, (id) => log.warn("gateway reconnecting", { shard: id }));
+  client.on(Events.Error, (e) => log.error("client error", { message: e.message }));
+  client.on(Events.InteractionCreate, async (interaction) => {
+    if (!interaction.isChatInputCommand() || interaction.commandName !== "aegis") return;
+    const ix = interaction as ChatInputCommandInteraction;
+    try {
+      // Guild isolation: Phase 2 serves ONLY the configured dev guild.
+      if (!ix.guild || ix.guild.id !== cfg.devGuildId) { await ix.reply({ content: "AEGIS hanya aktif di development server pada tahap ini.", ephemeral: true }); return; }
+      const sub = ix.options.getSubcommand() as Subcommand;
+      if (!SUBCOMMANDS.includes(sub)) throw new AegisError("COMMAND_INVALID", "unknown subcommand");
+      if (sub === "ask") {
+        await ix.deferReply({ ephemeral: true });
+        const instruction = ix.options.getString("instruction", true);
+        const engine = AiEngine.fromEnv(policy, new BudgetTracker(100_000));
+        const result = await engine.plan(guildId(ix.guild.id), ix.user.id as never, instruction, "id");
+        const guild = ix.guild;
+        const reply = await executePlan(result, guild.id, ix.user.id, {
+          snapshot: () => formatReply("server", toGuildLike(guild), cfg.devGuildId, client.user?.tag ?? "aegis", Math.round(client.ws.ping)),
+          channels: () => formatReply("channels", toGuildLike(guild), cfg.devGuildId, client.user?.tag ?? "aegis", Math.round(client.ws.ping)),
+          createChannel: async (name) => {
+            const safe = name.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 50) || "baru";
+            const existing = guild.channels.cache.find((c) => c.name === safe);
+            if (existing) return "Channel #" + safe + " sudah ada, tidak dibuat ulang.";
+            const created = await guild.channels.create({ name: safe, type: ChannelType.GuildText, reason: "AEGIS ask by " + ix.user.tag });
+            return "Channel #" + created.name + " dibuat.";
+          },
+        });
+        log.info("ask executed", { guildId: guild.id, actorId: ix.user.id, steps: result.plan.steps.map((x) => x.action) });
+        await ix.editReply(reply);
+        return;
+      }
+      const decision = policy.evaluate({ guildId: guildId(ix.guild.id), actorId: ix.user.id as never, action: sub === "channels" ? "channel.list" : "server.read", params: {} });
+      if (decision.kind !== "allow") { await ix.reply({ content: "Ditolak policy: " + decision.kind, ephemeral: true }); return; }
+      await ix.reply({ content: formatReply(sub, toGuildLike(ix.guild), cfg.devGuildId, client.user?.tag ?? "aegis", Math.round(client.ws.ping)), ephemeral: true });
+    } catch (err) {
+      log.error("interaction failed", { message: err instanceof Error ? err.message : String(err) });
+      const msg = err instanceof Error && /Missing Permissions|50013/.test(err.message) ? "Bot belum punya permission untuk aksi itu. Beri Manage Channels ke role AEGIS AI (Dev) di AEGIS Dev, lalu coba lagi." : "Terjadi error, sudah dicatat di log: " + (err instanceof Error ? err.message : String(err));
+      if (ix.deferred) await ix.editReply(msg).catch(() => undefined);
+      else if (!ix.replied) await ix.reply({ content: msg, ephemeral: true }).catch(() => undefined);
+    }
+  });
+  return {
+    client,
+    async start() {
+      const rest = new REST().setToken(cfg.token);
+      await rest.put(Routes.applicationGuildCommands(cfg.clientId, cfg.devGuildId), { body: buildCommands() });
+      log.info("slash commands registered (dev guild only)", { guildId: cfg.devGuildId });
+      await client.login(cfg.token);
+    },
+    async stop() { client.destroy(); log.info("bot stopped"); },
+  };
+}
+/** Minimal .env loader (no dependency): existing process env wins. */
+export function loadDotEnv(path = ".env"): void {
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/);
+    if (m && m[2] && process.env[m[1]!] === undefined) process.env[m[1]!] = m[2];
+  }
+}
+export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
+  loadDotEnv();
+  const log = createLogger("discord-bot");
+  const env = parseEnv(process.env);
+  if (argv.includes("--check")) {
+    try { requireBotConfig(env); log.info("config ok (no login attempted)"); return 0; }
+    catch (e) { log.warn("config incomplete; Discord connection BLOCKED", { message: e instanceof Error ? e.message : String(e) }); return 2; }
+  }
+  process.on("unhandledRejection", (err) => log.error("unhandled rejection", { message: err instanceof Error ? err.message : String(err) }));
+  const bot = createBot(requireBotConfig(env), log);
+  const shutdown = () => { void bot.stop().then(() => process.exit(0)); };
+  process.once("SIGINT", shutdown); process.once("SIGTERM", shutdown);
+  await bot.start();
+  return 0;
+}

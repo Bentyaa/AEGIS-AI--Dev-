@@ -1,0 +1,4 @@
+# COST_ESTIMATION — AEGIS AI (perkiraan, verifikasi saat Phase 4)
+AI (harga model berubah; pola routing yang penting): model kecil untuk klasifikasi/FAQ, model kuat hanya perencanaan kompleks. Contoh pola hemat: 1.000 tugas/bulan, rata-rata 3k token masuk + 500 keluar per tugas → 3,5 jt token/bulan. Pada tarif model kecil (~$0,10/$0,50 per 1 jt) ≈ <$1/bln; model menengah (~$2/$10) ≈ $11/bln; flagship (~$8/$40) ≈ $44/bln. Budget cap per guild wajib agar tidak jebol. Angka tarif dari riset web Des 2026, cek ulang di platform.openai.com sebelum kunci budget.
+Infra: lokal $0 (listrik saja). VPS produksi kecil 2-4 vCPU/4-8GB RAM untuk bot+api+dashboard+Postgres+Redis ≈ $10-30/bln kelas umum; backup/domain/TLS tambahan kecil. Tidak ada pembelian tanpa persetujuan Bent.
+Sumber daya dev: RAM workspace 7.8GiB sempit untuk semua proses sekaligus — jalankan seperlunya, atau Postgres/Redis di cloud gratis saat dev.

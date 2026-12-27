@@ -1,0 +1,44 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+process.env.AEGIS_API_KEY = "test-key";
+const { NestFactory } = await import("@nestjs/core");
+const { AppModule } = await import("../apps/api/dist/app.js");
+let app, base;
+before(async () => { app = await NestFactory.create(AppModule, { logger: false }); await app.listen(0); base = await app.getUrl(); });
+after(async () => { await app.close(); });
+const h = { "content-type": "application/json", "x-aegis-key": "test-key" };
+test("health + auth", async () => {
+  assert.equal((await (await fetch(base + "/health")).json()).status, "ok");
+  assert.equal((await fetch(base + "/guilds/g1/audit")).status, 401);
+});
+test("audit guild isolation", async () => {
+  await fetch(base + "/guilds/g1/audit", { method: "POST", headers: h, body: JSON.stringify({ actorId: "u1", action: "server.read", riskLevel: 0, outcome: "executed" }) });
+  assert.equal((await (await fetch(base + "/guilds/g1/audit", { headers: h })).json()).length, 1);
+  assert.equal((await (await fetch(base + "/guilds/g2/audit", { headers: h })).json()).length, 0);
+});
+test("approval flow: no self-approve, guild scoped", async () => {
+  const a = await (await fetch(base + "/guilds/g1/approvals", { method: "POST", headers: h, body: JSON.stringify({ requesterId: "u1", action: "member.ban" }) })).json();
+  const self = await fetch(`${base}/guilds/g1/approvals/${a.id}/decide`, { method: "POST", headers: h, body: JSON.stringify({ approverId: "u1", approve: true }) });
+  assert.ok(self.status >= 400);
+  const wrongGuild = await fetch(`${base}/guilds/g2/approvals/${a.id}/decide`, { method: "POST", headers: h, body: JSON.stringify({ approverId: "admin", approve: true }) });
+  assert.ok(wrongGuild.status >= 400);
+  const ok = await (await fetch(`${base}/guilds/g1/approvals/${a.id}/decide`, { method: "POST", headers: h, body: JSON.stringify({ approverId: "admin", approve: true }) })).json();
+  assert.equal(ok.status, "approved");
+});
+test("kill switch toggle", async () => {
+  const r = await (await fetch(base + "/kill-switch", { method: "POST", headers: h, body: JSON.stringify({ on: true }) })).json();
+  assert.equal(r.killSwitch, true);
+  await fetch(base + "/kill-switch", { method: "POST", headers: h, body: JSON.stringify({ on: false }) });
+});
+test("prisma migration SQL applies on real Postgres engine (PGlite)", async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  await db.exec(readFileSync("packages/database/prisma/migrations/0001_init/migration.sql", "utf8"));
+  await db.query("INSERT INTO servers (id,\"guildId\",name) VALUES ('s1','g1','AEGIS Dev')");
+  await db.query("INSERT INTO audit_logs (id,\"serverId\",action,\"riskLevel\",outcome) VALUES ('a1','s1','server.read',0,'executed')");
+  const rows = (await db.query("SELECT action FROM audit_logs WHERE \"serverId\"='s1'")).rows;
+  assert.equal(rows[0].action, "server.read");
+  await assert.rejects(db.query("INSERT INTO audit_logs (id,\"serverId\",action,\"riskLevel\",outcome) VALUES ('a2','nope','x',0,'y')"));
+  await db.close();
+});

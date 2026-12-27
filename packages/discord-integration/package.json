@@ -1,0 +1,24 @@
+{
+  "name": "@aegis/discord-integration",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Validated Discord tool registry (read-only first)",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b .",
+    "typecheck": "tsc -b . --verbose"
+  },
+  "dependencies": {
+    "@aegis/shared": "0.1.0",
+    "@aegis/security": "0.1.0",
+    "zod": "4.6.7"
+  }
+}

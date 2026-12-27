@@ -1,0 +1,26 @@
+{
+  "name": "@aegis/database",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Guild-scoped data contracts (Prisma arrives Phase 3)",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b .",
+    "typecheck": "tsc -b . --verbose"
+  },
+  "dependencies": {
+    "@aegis/shared": "0.1.0",
+    "@prisma/client": "7.10.1"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1"
+  }
+}

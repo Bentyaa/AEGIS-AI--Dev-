@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "composite": true
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/observability"
+    },
+    {
+      "path": "../../packages/discord-integration"
+    },
+    {
+      "path": "../../packages/policy-engine"
+    }
+  ]
+}
