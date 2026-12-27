@@ -29,7 +29,7 @@ export default function Page() {
     await fetch(API + "/guilds/" + GUILD + "/approvals/" + id + "/decide", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approverId: "dashboard-admin", approve: decision === "approve" }) });
     await load();
   };
-  const card = { background: "#131426", border: "1px solid #7C3AED55", borderRadius: 16, padding: 16, boxShadow: "0 0 24px #7C3AED22" } as const;
+  const card = { background: "rgba(19,20,38,0.55)", border: "1px solid rgba(248,250,252,0.14)", borderRadius: 20, padding: 20, boxShadow: "0 8px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(248,250,252,0.12)", backdropFilter: "blur(18px) saturate(160%)", WebkitBackdropFilter: "blur(18px) saturate(160%)" } as const;
   return (
     <main style={{ maxWidth: 960, margin: "0 auto", padding: 24, display: "grid", gap: 16 }}>
       <header><h1 style={{ margin: 0, letterSpacing: 2 }}>AEGIS <span style={{ color: "#FF6E6B" }}>AI</span></h1><div style={{ height: 6, borderRadius: 999, margin: "12px 0", background: "linear-gradient(90deg,#FF9E7D,#FF6E6B,#D946EF,#7C3AED)", boxShadow: "0 0 18px #D946EF88" }} /><p style={{ color: "#94A3B8" }}>Dashboard server AEGIS Dev · guild {GUILD}</p></header>

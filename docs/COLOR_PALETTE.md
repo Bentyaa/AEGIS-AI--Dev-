@@ -10,3 +10,5 @@ Dipilih Bent 2026-12-28 untuk dashboard AEGIS.
 - Text Primary #F8FAFC
 - Text Secondary #94A3B8
 Gradient: linear-gradient(90deg,#FF9E7D,#FF6E6B,#D946EF,#7C3AED)
+
+Tema: glass (glassmorphism) — card rgba(19,20,38,0.55), backdrop blur 18px saturate 160%, border putih transparan, glow gradient coral/magenta/violet di background. Dipilih Bent 2026-12-28.
