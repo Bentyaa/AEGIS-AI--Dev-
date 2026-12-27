@@ -5,9 +5,11 @@ import { AegisError, guildId, parseEnv, type Env } from "@aegis/shared";
 import { createLogger, type Logger } from "@aegis/observability";
 import { listChannels, snapshotGuild, type GuildLike } from "@aegis/discord-integration";
 import { PolicyEngine } from "@aegis/policy-engine";
+import { SpamMonitor } from "@aegis/security";
 
-/** Least privilege: Guilds only. No GuildMembers (memberCount comes with guild), no MessageContent. */
-export const INTENTS = [GatewayIntentBits.Guilds] as const;
+/** Least privilege: Guilds + GuildMessages (Phase 7 flood detection; not privileged). No GuildMembers, no MessageContent: content is never read. */
+export const INTENTS = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] as const;
+export const monitor = new SpamMonitor();
 export const SUBCOMMANDS = ["status", "server", "channels", "ask"] as const;
 export type Subcommand = (typeof SUBCOMMANDS)[number];
 
@@ -89,6 +91,16 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
   client.on(Events.ShardResume, (id) => log.info("gateway resumed", { shard: id }));
   client.on(Events.ShardReconnecting, (id) => log.warn("gateway reconnecting", { shard: id }));
   client.on(Events.Error, (e) => log.error("client error", { message: e.message }));
+  client.on(Events.MessageCreate, async (message) => {
+    if (message.author.bot || !message.guild || message.guild.id !== cfg.devGuildId) return;
+    const alert = monitor.recordMessage(message.guild.id, message.author.id, message.mentions.users.size);
+    if (alert) {
+      log.warn("monitor alert", { kind: alert.kind, userId: alert.userId, detail: alert.detail });
+      auditLog.push({ at: new Date().toISOString(), guildId: message.guild.id, actorId: message.author.id, action: "monitor." + alert.kind, outcome: alert.detail });
+      if (message.channel.isTextBased() && "send" in message.channel)
+        await message.channel.send("⚠️ AEGIS monitor: " + alert.kind + " terdeteksi dari <@" + message.author.id + "> (" + alert.detail + "). Dicatat untuk admin, tidak ada aksi otomatis.").catch(() => undefined);
+    }
+  });
   client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isButton() && interaction.customId.startsWith("aegis-")) {
       const [kind, approvalId] = interaction.customId.split(":");

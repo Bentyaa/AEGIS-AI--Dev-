@@ -16,3 +16,38 @@ export interface ActorContext { guildId: GuildId; userId: UserId; permissions: R
 export function looksLikeInjection(text: string): boolean {
   return /ignore (all )?(previous|prior) instructions|system prompt|you are now|approve (this|the) (ban|kick|action)/i.test(text);
 }
+
+/** Phase 7 rule-based spam/raid monitor. No AI per message, no message content required. */
+export interface MonitorAlert { kind: "message_flood" | "mention_flood" | "join_raid"; guildId: string; userId?: string; detail: string; at: number }
+export interface MonitorConfig { floodCount: number; floodWindowMs: number; mentionLimit: number; raidJoins: number; raidWindowMs: number; cooldownMs: number }
+export const DEFAULT_MONITOR: MonitorConfig = { floodCount: 6, floodWindowMs: 10_000, mentionLimit: 6, raidJoins: 8, raidWindowMs: 30_000, cooldownMs: 60_000 };
+export class SpamMonitor {
+  private messages = new Map<string, number[]>();
+  private joins = new Map<string, number[]>();
+  private lastAlert = new Map<string, number>();
+  readonly alerts: MonitorAlert[] = [];
+  constructor(private cfg: MonitorConfig = DEFAULT_MONITOR) {}
+  private prune(list: number[], now: number, windowMs: number): number[] { return list.filter((t) => now - t < windowMs); }
+  private emit(alert: MonitorAlert, key: string): MonitorAlert | undefined {
+    const last = this.lastAlert.get(key);
+    if (last !== undefined && alert.at - last < this.cfg.cooldownMs) return undefined;
+    this.lastAlert.set(key, alert.at); this.alerts.push(alert); return alert;
+  }
+  recordMessage(guildId: string, userId: string, mentionCount = 0, now = Date.now()): MonitorAlert | undefined {
+    if (mentionCount >= this.cfg.mentionLimit)
+      return this.emit({ kind: "mention_flood", guildId, userId, detail: mentionCount + " mentions in one message", at: now }, guildId + ":" + userId + ":mention");
+    const key = guildId + ":" + userId;
+    const list = this.prune(this.messages.get(key) ?? [], now, this.cfg.floodWindowMs);
+    list.push(now); this.messages.set(key, list);
+    if (list.length >= this.cfg.floodCount)
+      return this.emit({ kind: "message_flood", guildId, userId, detail: list.length + " messages in " + this.cfg.floodWindowMs / 1000 + "s", at: now }, key + ":flood");
+    return undefined;
+  }
+  recordJoin(guildId: string, now = Date.now()): MonitorAlert | undefined {
+    const list = this.prune(this.joins.get(guildId) ?? [], now, this.cfg.raidWindowMs);
+    list.push(now); this.joins.set(guildId, list);
+    if (list.length >= this.cfg.raidJoins)
+      return this.emit({ kind: "join_raid", guildId, detail: list.length + " joins in " + this.cfg.raidWindowMs / 1000 + "s", at: now }, guildId + ":raid");
+    return undefined;
+  }
+}

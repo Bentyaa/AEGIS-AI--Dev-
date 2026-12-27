@@ -12,3 +12,8 @@ Build strict, lint+secret scan, test 29/29: parsing mention/alasan/menit, warn a
 1. Bent reset token, beri token baru; Muse jalankan bot lokal.
 2. Beri role bot permission Ban Members, Kick Members, Moderate Members (bukan Administrator).
 3. Target uji: akun alt/test yang memang boleh di-timeout/kick, BUKAN Bent/Zeecs/member asli. Tanpa target aman, uji hanya sampai tombol approval + reject/self-approve.
+## Uji nyata 2026-12-28 05:33 WIB (AEGIS Dev, bot dari workspace Muse)
+- Permission Ban/Kick/Moderate Members diaktifkan pada role bot, Administrator tetap off.
+- ban <@Bent_>: tombol Approve/Reject muncul; klik Approve oleh peminta ditolak ("Peminta tidak boleh approve aksinya sendiri"); klik Reject membatalkan. Tidak ada yang ter-ban.
+- warn <@Bent_> gagal benar: "server owner cannot be moderated" (Bent_ owner AEGIS Dev), jadi eksekusi warn/timeout nyata masih butuh target non-owner (akun alt).
+- Token saat ini atas instruksi Bent tidak di-reset sampai bot stabil; bot dibiarkan online dari workspace Muse.

@@ -8,8 +8,8 @@ import { GatewayIntentBits } from "discord.js";
 const guild = { id: "111", name: "AEGIS Dev", memberCount: 3, roleCount: 4,
   channels: [{ id: "1", name: "general", type: 0 }, { id: "2", name: "dev", type: 0 }] };
 
-test("least-privilege intents: Guilds only, no members/message-content", () => {
-  assert.deepEqual([...INTENTS], [GatewayIntentBits.Guilds]);
+test("least-privilege intents: Guilds+GuildMessages, no members/message-content", () => {
+  assert.deepEqual([...INTENTS], [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages]);
 });
 test("slash command shape /aegis status|server|channels", () => {
   const [cmd] = buildCommands();
