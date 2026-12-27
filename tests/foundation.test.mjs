@@ -7,7 +7,6 @@ import { PolicyEngine } from "../packages/policy-engine/dist/index.js";
 import { readOnlyTools } from "../packages/discord-integration/dist/index.js";
 import { Orchestrator } from "../packages/ai-engine/dist/index.js";
 import { assertGuildScope } from "../packages/database/dist/index.js";
-import { shell } from "../apps/dashboard/dist/index.js";
 
 test("env validation defaults + kill switch parse", () => {
   const e = parseEnv({}); assert.equal(e.NODE_ENV, "development"); assert.equal(e.AEGIS_KILL_SWITCH, false);
@@ -45,7 +44,6 @@ test("cross-package imports: tools, orchestrator, guild scope, apps", () => {
   assert.equal(o.propose(guildId("g"), "u", "server.read", {}).kind, "allow");
   assert.throws(() => o.assertWithinBudget(999999, 0), /budget/);
   assert.throws(() => assertGuildScope({ guildId: guildId("a") }, guildId("b")), /isolation/);
-  assert.ok(shell.pages.includes("approval-center"));
 });
 test("spam monitor: flood, mention, raid, cooldown, window expiry", async () => {
   const { SpamMonitor } = await import("../packages/security/dist/index.js");

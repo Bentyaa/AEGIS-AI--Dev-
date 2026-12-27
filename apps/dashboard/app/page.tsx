@@ -1,0 +1,57 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+const API = process.env.NEXT_PUBLIC_AEGIS_API ?? "http://localhost:3001";
+const GUILD = process.env.NEXT_PUBLIC_AEGIS_GUILD_ID ?? "1586863932717400156";
+interface Health { status: string; killSwitch: boolean; db: string }
+interface Audit { id: string; action: string; actorId: string; outcome: string; at: string }
+interface Approval { id: string; action: string; requesterId: string; status: string; expiresAt: string }
+export default function Page() {
+  const [health, setHealth] = useState<Health | null>(null);
+  const [audit, setAudit] = useState<Audit[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const [h, a, ap] = await Promise.all([
+        fetch(API + "/health").then((r) => r.json()),
+        fetch(API + "/guilds/" + GUILD + "/audit").then((r) => r.json()),
+        fetch(API + "/guilds/" + GUILD + "/approvals").then((r) => r.json()),
+      ]);
+      setHealth(h); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
+    } catch { setError("API tidak terjangkau di " + API + ". Jalankan API dulu: npm run dev:api"); }
+  }, []);
+  useEffect(() => { void load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+  const toggleKill = async () => {
+    await fetch(API + "/kill-switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: !(health?.killSwitch ?? false) }) });
+    await load();
+  };
+  const decide = async (id: string, decision: string) => {
+    await fetch(API + "/guilds/" + GUILD + "/approvals/" + id + "/decide", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approverId: "dashboard-admin", approve: decision === "approve" }) });
+    await load();
+  };
+  const card = { background: "#121926", border: "1px solid #22304a", borderRadius: 12, padding: 16 } as const;
+  return (
+    <main style={{ maxWidth: 960, margin: "0 auto", padding: 24, display: "grid", gap: 16 }}>
+      <header><h1 style={{ margin: 0 }}>AEGIS AI</h1><p style={{ color: "#93a4bb" }}>Dashboard server AEGIS Dev · guild {GUILD}</p></header>
+      {error && <div style={{ ...card, borderColor: "#7a2e2e" }}>{error}</div>}
+      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 16 }}>
+        <div style={card}><h3>Status API</h3><p>{health ? health.status + " · db " + health.db : "memuat…"}</p></div>
+        <div style={card}><h3>Kill Switch</h3><p>{health?.killSwitch ? "AKTIF — aksi otonom berhenti" : "Nonaktif"}</p>
+          <button onClick={toggleKill} style={{ padding: "8px 14px", borderRadius: 8, border: 0, cursor: "pointer", background: health?.killSwitch ? "#2ea043" : "#da3633", color: "#fff" }}>{health?.killSwitch ? "Matikan kill switch" : "Aktifkan kill switch"}</button></div>
+        <div style={card}><h3>Approval menunggu</h3><p>{approvals.filter((a) => a.status === "pending").length}</p></div>
+        <div style={card}><h3>Audit tercatat</h3><p>{audit.length}</p></div>
+      </section>
+      <section style={card}><h2>Approval Center</h2>
+        {approvals.length === 0 ? <p style={{ color: "#93a4bb" }}>Belum ada approval.</p> : approvals.map((a) => (
+          <div key={a.id} style={{ display: "flex", gap: 12, alignItems: "center", borderTop: "1px solid #22304a", padding: "10px 0" }}>
+            <span style={{ flex: 1 }}>{a.action} · peminta {a.requesterId} · <b>{a.status}</b></span>
+            {a.status === "pending" && <><button onClick={() => decide(a.id, "approve")}>Approve</button><button onClick={() => decide(a.id, "reject")}>Reject</button></>}
+          </div>))}
+      </section>
+      <section style={card}><h2>Audit Log</h2>
+        {audit.length === 0 ? <p style={{ color: "#93a4bb" }}>Belum ada audit.</p> : audit.slice().reverse().map((a) => (
+          <div key={a.id} style={{ borderTop: "1px solid #22304a", padding: "8px 0" }}>{a.at} · {a.action} · {a.actorId} · {a.outcome}</div>))}
+      </section>
+    </main>
+  );
+}

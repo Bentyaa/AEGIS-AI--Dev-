@@ -7,3 +7,5 @@
 - Phase 6 ✅ lokal 2026-12-28 (moderasi warn/timeout/kick/ban + tombol approval, test 29/29); uji nyata menunggu token baru + target uji aman.
 
 - Phase 7 ✅ lokal 2026-12-28 (spam/raid monitor rule-based, test 30/30); uji nyata menunggu restart bot token sama.
+
+- Phase 8 ✅ lokal 2026-12-28 (Next dashboard overview/approval/audit/kill switch, build+serve terverifikasi); OAuth + data live menyusul.

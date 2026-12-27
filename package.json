@@ -20,7 +20,9 @@
     "clean": "tsc -b . --clean",
     "dev:bot": "npm run build && node apps/discord-bot/dist/index.js",
     "dev:api": "node apps/api/dist/index.js",
-    "check:bot": "npm run build && node apps/discord-bot/dist/index.js --check"
+    "check:bot": "npm run build && node apps/discord-bot/dist/index.js --check",
+    "dev:dashboard": "npm run dev --workspace @aegis/dashboard",
+    "build:dashboard": "npm run build --workspace @aegis/dashboard"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",
