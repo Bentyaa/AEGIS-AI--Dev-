@@ -5,19 +5,25 @@ const GUILD = process.env.NEXT_PUBLIC_AEGIS_GUILD_ID ?? "1586863932717400156";
 interface Health { status: string; killSwitch: boolean; db: string }
 interface Audit { id: string; action: string; actorId: string; outcome: string; at: string }
 interface Approval { id: string; action: string; requesterId: string; status: string; expiresAt: string }
+interface Analytics { auditTotal: number; byAction: Record<string, number>; approvals: { pending: number; approved: number; rejected: number }; knowledgeDocs: number }
+interface KnowledgeHit { id: string; title: string; body: string; score: number }
 export default function Page() {
   const [health, setHealth] = useState<Health | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [error, setError] = useState("");
+  const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<KnowledgeHit[]>([]);
   const load = useCallback(async () => {
     try {
-      const [h, a, ap] = await Promise.all([
+      const [h, a, ap, an] = await Promise.all([
         fetch(API + "/health").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/audit").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/approvals").then((r) => r.json()),
+        fetch(API + "/guilds/" + GUILD + "/analytics").then((r) => r.json()).catch(() => null),
       ]);
-      setHealth(h); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
+      setHealth(h); setAnalytics(an); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
     } catch { setError("API tidak terjangkau di " + API + ". Jalankan API dulu: npm run dev:api"); }
   }, []);
   useEffect(() => { void load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
@@ -47,6 +53,17 @@ export default function Page() {
             <span style={{ flex: 1 }}>{a.action} · peminta {a.requesterId} · <b>{a.status}</b></span>
             {a.status === "pending" && <><button onClick={() => decide(a.id, "approve")}>Approve</button><button onClick={() => decide(a.id, "reject")}>Reject</button></>}
           </div>))}
+      </section>
+      <section style={card}><h2>Analytics</h2>
+        {analytics ? <p>Total audit {analytics.auditTotal} · approval pending {analytics.approvals.pending} / approved {analytics.approvals.approved} / rejected {analytics.approvals.rejected} · dokumen knowledge {analytics.knowledgeDocs}<br />
+        {Object.entries(analytics.byAction).map(([k, v]) => k + ": " + v).join(" · ") || "Belum ada aksi tercatat."}</p> : <p style={{ color: "#94A3B8" }}>Analytics belum tersedia.</p>}
+      </section>
+      <section style={card}><h2>Knowledge Base</h2>
+        <div style={{ display: "flex", gap: 8 }}>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari FAQ, aturan, panduan…" style={{ flex: 1, padding: "10px 12px", borderRadius: 10, border: "1px solid rgba(248,250,252,0.2)", background: "rgba(9,9,20,0.6)", color: "#F8FAFC" }} />
+          <button onClick={async () => { const r = await fetch(API + "/guilds/" + GUILD + "/knowledge/search?q=" + encodeURIComponent(query)).then((x) => x.json()).catch(() => []); setHits(Array.isArray(r) ? r : []); }} style={{ padding: "10px 16px", borderRadius: 10, border: 0, cursor: "pointer", background: "linear-gradient(90deg,#FF6E6B,#D946EF)", color: "#fff" }}>Cari</button>
+        </div>
+        {hits.map((h) => <div key={h.id} style={{ borderTop: "1px solid rgba(124,58,237,0.3)", padding: "10px 0" }}><b>{h.title}</b> <span style={{ color: "#22D3EE" }}>skor {h.score}</span><br />{h.body}</div>)}
       </section>
       <section style={card}><h2>Audit Log</h2>
         {audit.length === 0 ? <p style={{ color: "#94A3B8" }}>Belum ada audit.</p> : audit.slice().reverse().map((a) => (

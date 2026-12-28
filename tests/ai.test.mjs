@@ -56,3 +56,10 @@ test("warn is low risk allow", async () => {
   assert.equal(r.plan.steps[0].action, "member.warn");
   assert.equal(r.decisions[0].kind, "allow");
 });
+test("mock knowledge search + seed answer", async () => {
+  const r = await engine().plan("g1", "u1", "cari cara ban approval", "id");
+  assert.equal(r.plan.steps[0].action, "knowledge.search");
+  const { searchKnowledgeSeed } = await import("../apps/discord-bot/dist/bot.js");
+  assert.match(searchKnowledgeSeed("ban approval"), /Moderasi dan approval/);
+  assert.match(searchKnowledgeSeed("xyzzy"), /Tidak ditemukan/);
+});

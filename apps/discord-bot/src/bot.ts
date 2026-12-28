@@ -41,7 +41,19 @@ export function formatReply(sub: Subcommand, g: GuildLike, expectedGuildId: stri
 
 export interface AuditEntry { at: string; guildId: string; actorId: string; action: string; outcome: string }
 export const auditLog: AuditEntry[] = [];
-export interface GuildExecutor { snapshot(): string; channels(): string; createChannel(name: string): Promise<string>; moderate?(action: string, targetId: string, params: Record<string, unknown>): Promise<string> }
+export interface GuildExecutor { snapshot(): string; channels(): string; createChannel(name: string): Promise<string>; moderate?(action: string, targetId: string, params: Record<string, unknown>): Promise<string>; searchKnowledge?(query: string): string }
+export const KNOWLEDGE_SEED = [
+  { title: "Cara membuat channel", body: "Gunakan /aegis ask buat channel <nama>. Bot butuh permission Manage Channels.", tags: ["channel", "buat"] },
+  { title: "Moderasi dan approval", body: "Warn langsung tercatat. Timeout, kick, dan ban butuh approval admin lain lewat tombol Approve, kedaluwarsa 5 menit, peminta tidak bisa approve sendiri.", tags: ["ban", "kick", "timeout", "approval", "moderasi"] },
+  { title: "Monitor spam", body: "Flood 5 pesan dalam 15 detik dan mention flood memicu alert otomatis. Tidak ada aksi destruktif otomatis.", tags: ["spam", "flood", "monitor"] },
+  { title: "Kill switch", body: "Kill switch menghentikan aksi otonom berisiko, monitoring dan logging tetap jalan. Diatur dari dashboard.", tags: ["kill", "switch", "darurat"] },
+];
+export function searchKnowledgeSeed(query: string): string {
+  const terms = query.toLowerCase().split(/\W+/).filter(Boolean);
+  const hits = KNOWLEDGE_SEED.map((k) => ({ k, score: terms.reduce((n, t) => n + (k.title.toLowerCase().includes(t) ? 3 : 0) + (k.tags.includes(t) ? 2 : 0) + (k.body.toLowerCase().includes(t) ? 1 : 0), 0) }))
+    .filter((h) => h.score > 0).sort((a, b) => b.score - a.score);
+  return hits.length ? hits.map((h) => "**" + h.k.title + "**\n" + h.k.body).join("\n\n") : "Tidak ditemukan di knowledge base.";
+}
 export interface PendingApproval { approvalId: string; guildId: string; requesterId: string; action: string; targetId?: string; params: Record<string, unknown> }
 export const pendingApprovals = new Map<string, PendingApproval>();
 export const moderationCases: Array<{ at: string; guildId: string; moderatorId: string; targetId: string; type: string; reason: string }> = [];
@@ -60,6 +72,7 @@ export async function executePlan(result: PlanResult, guildIdStr: string, actorI
     else if (step.action === "channel.list") outcome = "✅ Channel:\n" + exec.channels();
     else if (step.action === "channel.create") outcome = "✅ " + await exec.createChannel(String(step.params.name ?? "baru"));
     else if (step.action === "member.warn" && step.targetId && exec.moderate) outcome = "✅ " + await exec.moderate(step.action, step.targetId, step.params);
+    else if (step.action === "knowledge.search") outcome = "📚 " + (exec.searchKnowledge ? exec.searchKnowledge(String(step.params.query ?? "")) : searchKnowledgeSeed(String(step.params.query ?? "")));
     else outcome = "⚠️ " + step.action + " belum didukung executor Phase 5.";
     auditLog.push({ at: new Date().toISOString(), guildId: guildIdStr, actorId, action: step.action, outcome: decision.kind });
     lines.push(outcome);

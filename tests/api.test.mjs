@@ -42,3 +42,15 @@ test("prisma migration SQL applies on real Postgres engine (PGlite)", async () =
   await assert.rejects(db.query("INSERT INTO audit_logs (id,\"serverId\",action,\"riskLevel\",outcome) VALUES ('a2','nope','x',0,'y')"));
   await db.close();
 });
+test("knowledge search ranking + analytics guild isolation", async () => {
+  const { Store } = await import("../apps/api/dist/store.js");
+  const s = new Store();
+  s.addKnowledge({ guildId: "g1", title: "Aturan ban", body: "Ban butuh approval admin", tags: ["ban"] });
+  s.addKnowledge({ guildId: "g2", title: "Aturan ban lain", body: "rahasia guild lain", tags: ["ban"] });
+  s.addAudit({ guildId: "g1", actorId: "u1", action: "member.ban", riskLevel: 3, outcome: "approved" });
+  const hits = s.searchKnowledge("g1", "ban approval");
+  assert.equal(hits.length, 1); assert.ok(hits[0].score >= 5);
+  const a = s.analytics("g1");
+  assert.equal(a.auditTotal, 1); assert.equal(a.byAction["member.ban"], 1); assert.equal(a.knowledgeDocs, 1);
+  assert.equal(s.analytics("g2").auditTotal, 0);
+});

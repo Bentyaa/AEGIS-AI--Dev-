@@ -52,6 +52,7 @@ export class MockPlanProvider implements PlanProvider {
     const step = (action: string, reason: string) => ({ action, params: {}, reason });
     let steps = [step("server.read", id ? "Baca ringkasan server" : "Read server summary")];
     if (/channel|kanal/.test(t) && /list|daftar|tampil|show/.test(t)) steps = [step("channel.list", id ? "Daftar channel" : "List channels")];
+    else if (/(cari|search|faq|apa itu|bagaimana|how)/.test(t)) steps = [{ action: "knowledge.search", params: { query: input.instruction.replace(/^(cari|search|faq)\s*/i, "") }, reason: id ? "Cari knowledge base" : "Search knowledge base" }];
     else if (/buat|create/.test(t) && /channel|kanal/.test(t)) { const name = t.match(/(?:channel|kanal)\s+([a-z0-9-]+)/)?.[1] ?? "baru"; steps = [{ action: "channel.create", params: { name }, reason: id ? "Buat channel" : "Create channel" }]; }
     else if (/\b(ban|kick|timeout|warn|peringatkan)\b/.test(t)) {
       const action = /\bban\b/.test(t) ? "member.ban" : /\bkick\b/.test(t) ? "member.kick" : /timeout/.test(t) ? "member.timeout" : "member.warn";

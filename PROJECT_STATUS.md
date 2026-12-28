@@ -9,3 +9,5 @@
 - Phase 7 ✅ lokal 2026-12-28 (spam/raid monitor rule-based, test 30/30); uji nyata menunggu restart bot token sama.
 
 - Phase 8 ✅ lokal 2026-12-28 (Next dashboard overview/approval/audit/kill switch, build+serve terverifikasi); OAuth + data live menyusul.
+
+- Phase 9 ✅ lokal 2026-12-28 (knowledge search + analytics API/dashboard/bot seed, test 32/32); uji bot menunggu token.

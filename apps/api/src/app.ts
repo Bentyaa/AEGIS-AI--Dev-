@@ -26,6 +26,17 @@ export class AppController {
     const input = z.object({ approverId: z.string().min(1), approve: z.boolean() }).parse(body);
     return store.decideApproval(guildId, id, input.approverId, input.approve);
   }
+  @Post("guilds/:guildId/knowledge") addKnowledge(@Param("guildId") guildId: string, @Body() body: unknown, @Headers("x-aegis-key") key?: string) {
+    requireKey(key);
+    const input = z.object({ title: z.string().min(1).max(200), body: z.string().min(1).max(20000), tags: z.array(z.string().max(40)).max(20).default([]) }).parse(body);
+    return store.addKnowledge({ guildId, ...input });
+  }
+  @Get("guilds/:guildId/knowledge/search") searchKnowledge(@Param("guildId") guildId: string, @Query("q") q: string, @Headers("x-aegis-key") key?: string) {
+    requireKey(key); return store.searchKnowledge(guildId, q ?? "");
+  }
+  @Get("guilds/:guildId/analytics") analytics(@Param("guildId") guildId: string, @Headers("x-aegis-key") key?: string) {
+    requireKey(key); return store.analytics(guildId);
+  }
   @Post("kill-switch") killSwitch(@Body() body: unknown, @Headers("x-aegis-key") key?: string) {
     requireKey(key);
     store.killSwitch = z.object({ on: z.boolean() }).parse(body).on;
