@@ -21,7 +21,7 @@ export class Orchestrator {
 
 /* ---- Phase 4: provider abstraction, structured plans, routing, budgets ---- */
 export const PlanStepSchema = z.object({ action: z.string().regex(/^[a-z]+\.[a-z_]+$/), targetId: z.string().optional(), params: z.record(z.string(), z.unknown()).default({}), reason: z.string().max(300) });
-export const PlanSchema = z.object({ locale: z.enum(["id","en"]), summary: z.string().max(500), steps: z.array(PlanStepSchema).max(8) });
+export const PlanSchema = z.object({ locale: z.enum(["id","en"]).default("id"), summary: z.string().max(500).default("Rencana dibuat"), steps: z.array(PlanStepSchema).max(8) });
 export type Plan = z.infer<typeof PlanSchema>;
 export interface PlanProvider { name: string; plan(input: { instruction: string; locale: Locale; model: string }): Promise<{ plan: Plan; inputTokens: number; outputTokens: number }> }
 export interface ModelPrice { inputPer1M: number; outputPer1M: number }
