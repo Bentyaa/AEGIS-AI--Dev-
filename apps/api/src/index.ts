@@ -5,6 +5,15 @@ export { AppModule, AppController } from "./app.js";
 export { Store } from "./store.js";
 export { store } from "./app.js";
 import { store } from "./app.js";
+import { existsSync, readFileSync } from "node:fs";
+for (const path of [".env", "../../.env"]) {
+  if (!existsSync(path)) continue;
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/);
+    if (m && m[2] && process.env[m[1]!] === undefined) process.env[m[1]!] = m[2];
+  }
+  break;
+}
 if (process.argv[1]?.endsWith("index.js")) {
   await store.init();
   const app = await NestFactory.create(AppModule);
