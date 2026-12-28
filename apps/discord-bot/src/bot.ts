@@ -153,7 +153,7 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
       const sub = ix.options.getSubcommand() as Subcommand;
       if (!SUBCOMMANDS.includes(sub)) throw new AegisError("COMMAND_INVALID", "unknown subcommand");
       if (sub === "ask") {
-        await ix.deferReply({ ephemeral: true });
+        await ix.deferReply();
         const instruction = ix.options.getString("instruction", true);
         const engine = AiEngine.fromEnv(policy, new BudgetTracker(100_000));
         policy.setKillSwitch(await apiClient.killSwitchOn().catch(() => policy.killSwitch));
