@@ -21,15 +21,16 @@ export default function Page() {
   const [me, setMe] = useState<{ username: string; role: string; csrf: string } | null>(null);
   const load = useCallback(async () => {
     try {
-      const [h, a, ap, an, bs, al] = await Promise.all([
+      const [h, a, ap, an, bs, al, meRes] = await Promise.all([
         fetch(API + "/health").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/audit").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/approvals").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/analytics").then((r) => r.json()).catch(() => null),
         fetch(API + "/guilds/" + GUILD + "/bot/status").then((r) => r.json()).catch(() => null),
         fetch(API + "/guilds/" + GUILD + "/alerts").then((r) => r.json()).catch(() => []),
+        fetch(API + "/auth/me", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
-      setHealth(h); setAnalytics(an); setBot(bs); setAlerts(Array.isArray(al) ? al : []); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
+      setMe(meRes); setHealth(h); setAnalytics(an); setBot(bs); setAlerts(Array.isArray(al) ? al : []); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
     } catch { setError("API tidak terjangkau di " + API + ". Jalankan API dulu: npm run dev:api"); }
   }, []);
   useEffect(() => { void load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
