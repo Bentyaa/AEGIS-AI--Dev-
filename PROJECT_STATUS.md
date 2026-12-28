@@ -10,4 +10,4 @@
 
 - Phase 8 ✅ lokal 2026-12-28 (Next dashboard overview/approval/audit/kill switch, build+serve terverifikasi); OAuth + data live menyusul.
 
-- Phase 9 ✅ lokal 2026-12-28 (knowledge search + analytics API/dashboard/bot seed, test 32/32); uji bot menunggu token.
+- Phase 9 ✅ lokal 2026-12-28 (knowledge search + analytics API/dashboard/bot seed, test 32/32); uji Discord nyata lulus, bot online lagi.

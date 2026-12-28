@@ -1,5 +1,5 @@
 # PHASE_9_REPORT — Knowledge + Analytics (2026-12-28)
-Status: SELESAI lokal + API terverifikasi curl; uji bot Discord menunggu token dikirim ulang (bot offline sejak restart runtime 09.45 WIB).
+Status: ACCEPTED 2026-12-28 uji Discord nyata. Bent mengirim ulang token yang sama, bot online lagi, /aegis ask cari cara ban approval menjawab dokumen Moderasi dan approval dari knowledge seed, /aegis status ping 99ms. EVOSTATE tidak dibuka.
 ## Dibangun
 - Knowledge base per guild: POST /guilds/:id/knowledge, GET .../knowledge/search?q= dengan ranking judul(3)+tag(2)+isi(1), isolasi guild.
 - Analytics per guild: GET .../analytics (total audit, per aksi, per risiko, approval pending/approved/rejected, jumlah dokumen, kill switch).
