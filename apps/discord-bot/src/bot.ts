@@ -5,12 +5,12 @@ import { AegisError, guildId, parseEnv, type Env } from "@aegis/shared";
 import { createLogger, type Logger } from "@aegis/observability";
 import { listChannels, snapshotGuild, type GuildLike } from "@aegis/discord-integration";
 import { PolicyEngine } from "@aegis/policy-engine";
-import { SpamMonitor, riskForAction } from "@aegis/security";
+import { SpamMonitor, monitorConfigFromEnv, riskForAction } from "@aegis/security";
 import { apiClient, reportAudit } from "./api-client.js";
 
 /** Least privilege: Guilds + GuildMessages (Phase 7 flood detection; not privileged). No GuildMembers, no MessageContent: content is never read. */
 export const INTENTS = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] as const;
-export const monitor = new SpamMonitor();
+export const monitor = new SpamMonitor(monitorConfigFromEnv());
 export const SUBCOMMANDS = ["status", "server", "channels", "ask"] as const;
 export type Subcommand = (typeof SUBCOMMANDS)[number];
 
@@ -42,7 +42,7 @@ export function formatReply(sub: Subcommand, g: GuildLike, expectedGuildId: stri
 
 export interface AuditEntry { at: string; guildId: string; actorId: string; action: string; outcome: string }
 export const auditLog: AuditEntry[] = [];
-export interface GuildExecutor { snapshot(): string; channels(): string; createChannel(name: string): Promise<string>; moderate?(action: string, targetId: string, params: Record<string, unknown>): Promise<string>; searchKnowledge?(query: string): string }
+export interface GuildExecutor { snapshot(): string; channels(): string; createChannel(name: string): Promise<string>; moderate?(action: string, targetId: string, params: Record<string, unknown>): Promise<string>; manage?(action: string, params: Record<string, unknown>, targetId?: string): Promise<string>; searchKnowledge?(query: string): string }
 export const KNOWLEDGE_SEED = [
   { title: "Cara membuat channel", body: "Gunakan /aegis ask buat channel <nama>. Bot butuh permission Manage Channels.", tags: ["channel", "buat"] },
   { title: "Moderasi dan approval", body: "Warn langsung tercatat. Timeout, kick, dan ban butuh approval admin lain lewat tombol Approve, kedaluwarsa 5 menit, peminta tidak bisa approve sendiri.", tags: ["ban", "kick", "timeout", "approval", "moderasi"] },
@@ -74,9 +74,10 @@ export async function executePlan(result: PlanResult, guildIdStr: string, actorI
     else if (step.action === "channel.list") outcome = "✅ Channel:\n" + exec.channels();
     else if (step.action === "channel.create") outcome = "✅ " + await exec.createChannel(String(step.params.name ?? "baru"));
     else if (step.action === "member.warn" && step.targetId && exec.moderate) outcome = "✅ " + await exec.moderate(step.action, step.targetId, step.params);
+    else if (exec.manage && /^(channel\.(rename|topic|delete)|role\.(list|create|assign|remove|delete)|announcement\.send|member\.unban)$/.test(step.action)) outcome = "✅ " + await exec.manage(step.action, step.params, step.targetId);
     else if (step.action === "chat.answer") outcome = "💬 " + String(step.params.text ?? step.reason);
     else if (step.action === "knowledge.search") outcome = "📚 " + (exec.searchKnowledge ? exec.searchKnowledge(String(step.params.query ?? "")) : searchKnowledgeSeed(String(step.params.query ?? "")));
-    else outcome = "⚠️ " + step.action + " belum didukung executor Phase 5.";
+    else outcome = "⚠️ " + step.action + " belum didukung executor.";
     auditLog.push({ at: new Date().toISOString(), guildId: guildIdStr, actorId, action: step.action, outcome: decision.kind });
     reportAudit(guildIdStr, actorId, step.action, riskForAction(step.action), decision.kind);
     lines.push(outcome);
@@ -101,11 +102,70 @@ export async function moderateMember(guild: Guild, action: string, targetId: str
   reportAudit(guild.id, moderatorId, action, riskForAction(action), "executed");
   return action + " <@" + targetId + "> dijalankan. Alasan: " + reason;
 }
+
+/** Phase 13 server management. Destructive actions reach here only after approval (policy L3). */
+export async function manageGuild(guild: Guild, action: string, params: Record<string, unknown>, actorId: string, targetId?: string): Promise<string> {
+  const findChannel = (name: string) => guild.channels.cache.find((c) => c.name.toLowerCase() === name.replace(/^#/, "").toLowerCase());
+  const findRole = (name: string) => guild.roles.cache.find((r) => r.name.toLowerCase() === name.toLowerCase());
+  let result: string;
+  if (action === "role.list") result = "Role:\n" + [...guild.roles.cache.values()].sort((a,b)=>b.position-a.position).map((r)=>"• "+r.name).join("\n");
+  else if (action === "channel.rename" || action === "channel.topic" || action === "channel.delete") {
+    const ch = findChannel(String(params.channel ?? "")); if (!ch) throw new AegisError("CHANNEL_NOT_FOUND", "channel tidak ditemukan: " + String(params.channel ?? ""));
+    if (action === "channel.delete") { await ch.delete("AEGIS approved by " + actorId); result = "Channel #" + ch.name + " dihapus."; }
+    else if (action === "channel.rename") { const name = String(params.name ?? "").toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,50); await ch.setName(name, "AEGIS ask"); result = "Channel diganti nama menjadi #" + name + "."; }
+    else { if (!("setTopic" in ch)) throw new AegisError("CHANNEL_TYPE", "channel ini tidak mendukung topic"); await (ch as {setTopic(t:string,r?:string):Promise<unknown>}).setTopic(String(params.topic ?? "").slice(0,1024), "AEGIS ask"); result = "Topic #" + ch.name + " diperbarui."; }
+  }
+  else if (action === "role.create") {
+    const name = String(params.name ?? "baru").slice(0,50);
+    if (findRole(name)) result = "Role " + name + " sudah ada.";
+    else { const color = typeof params.color === "string" && /^#[0-9a-f]{6}$/i.test(params.color) ? parseInt(params.color.slice(1),16) : undefined;
+      const role = await guild.roles.create({ name, ...(color!==undefined?{color}:{}), reason: "AEGIS ask by " + actorId }); result = "Role " + role.name + " dibuat (tanpa permission khusus)."; }
+  }
+  else if (action === "role.delete") {
+    const role = findRole(String(params.role ?? "")); if (!role) throw new AegisError("ROLE_NOT_FOUND", "role tidak ditemukan");
+    if (role.managed || role.id === guild.id) throw new AegisError("ROLE_PROTECTED", "role ini tidak boleh dihapus");
+    await role.delete("AEGIS approved by " + actorId); result = "Role " + role.name + " dihapus.";
+  }
+  else if (action === "role.assign" || action === "role.remove") {
+    if (!targetId) throw new AegisError("TARGET_MISSING", "sebut member dengan mention");
+    const role = findRole(String(params.role ?? "")); if (!role) throw new AegisError("ROLE_NOT_FOUND", "role tidak ditemukan");
+    const member = await guild.members.fetch(targetId);
+    if (action === "role.assign") await member.roles.add(role, "AEGIS ask"); else await member.roles.remove(role, "AEGIS ask");
+    result = "Role " + role.name + (action === "role.assign" ? " diberikan ke <@" : " dicabut dari <@") + targetId + ">.";
+  }
+  else if (action === "announcement.send") {
+    const ch = findChannel(String(params.channel ?? "pengumuman")); if (!ch || !ch.isTextBased() || !("send" in ch)) throw new AegisError("CHANNEL_NOT_FOUND", "channel pengumuman tidak ditemukan/bukan teks");
+    await ch.send({ embeds: [{ title: String(params.title ?? "Pengumuman").slice(0,256), description: String(params.text ?? "").slice(0,4000), color: 0xd946ef }] });
+    result = "Pengumuman terkirim ke #" + ch.name + ".";
+  }
+  else if (action === "member.unban") {
+    if (!targetId) throw new AegisError("TARGET_MISSING", "sebut user id");
+    await guild.members.unban(targetId, "AEGIS approved by " + actorId); result = "Ban <@" + targetId + "> dicabut.";
+  }
+  else throw new AegisError("ACTION_UNSUPPORTED", action);
+  auditLog.push({ at: new Date().toISOString(), guildId: guild.id, actorId, action, outcome: "executed" });
+  reportAudit(guild.id, actorId, action, riskForAction(action), "executed");
+  return result;
+}
+/** Phase 14 grounded context: real guild data only, bounded. Online count unavailable without GuildMembers/Presence intent. */
+export function guildContext(guild: Guild): string {
+  const channels = [...guild.channels.cache.values()].map((c)=>"#"+c.name).slice(0,60).join(", ");
+  const roles = [...guild.roles.cache.values()].sort((a,b)=>b.position-a.position).map((r)=>r.name).slice(0,40).join(", ");
+  const admins = [...guild.members.cache.values()].filter((m)=>m.permissions.has("Administrator")).map((m)=>m.user.tag).slice(0,20).join(", ");
+  return ["Server: "+guild.name, "Member count: "+guild.memberCount, "Online count: tidak tersedia (intent Presence/GuildMembers nonaktif)",
+    "Channels: "+channels, "Roles: "+roles, "Admins terlihat di cache: "+(admins||"tidak tersedia"),
+    "Pending approvals: "+pendingApprovals.size, "Monitor alerts tercatat: "+monitor.alerts.length].join("\n");
+}
+export function guildSnapshot(guild: Guild) {
+  return { name: guild.name, memberCount: guild.memberCount,
+    channels: [...guild.channels.cache.values()].slice(0,200).map((c)=>({id:c.id,name:c.name,type:c.type})),
+    roles: [...guild.roles.cache.values()].slice(0,200).map((r)=>({id:r.id,name:r.name,position:r.position})) };
+}
 export interface BotHandle { client: Client; start(): Promise<void>; stop(): Promise<void> }
 export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bot"), policy = new PolicyEngine()): BotHandle {
   const client = new Client({ intents: [...INTENTS] });
   client.once(Events.ClientReady, (c) => { log.info("ready", { user: c.user.tag, guilds: c.guilds.cache.size });
-    const beat = () => apiClient.heartbeat(cfg.devGuildId, c.user.tag, Math.max(0, Math.round(client.ws.ping))).catch(() => undefined);
+    const beat = () => { const g = client.guilds.cache.get(cfg.devGuildId); return apiClient.heartbeat(cfg.devGuildId, c.user.tag, Math.max(0, Math.round(client.ws.ping)), g ? guildSnapshot(g) : undefined).catch(() => undefined); };
     void beat(); setInterval(beat, 15000).unref(); });
   client.on(Events.ShardDisconnect, (e, id) => log.warn("gateway disconnect", { shard: id, code: e.code }));
   client.on(Events.ShardResume, (id) => log.info("gateway resumed", { shard: id }));
@@ -122,6 +182,13 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
         await message.channel.send("⚠️ AEGIS monitor: " + alert.kind + " terdeteksi dari <@" + message.author.id + "> (" + alert.detail + "). Dicatat untuk admin, tidak ada aksi otomatis.").catch(() => undefined);
     }
   });
+  const structureChange = (ev: string, g: Guild | undefined, name: string) => { if (!g || g.id !== cfg.devGuildId) return;
+    log.warn("server structure change", { event: ev, name });
+    reportAudit(g.id, "system", "monitor.structure_change", 1, ev + " " + name); };
+  client.on(Events.ChannelCreate, (c) => structureChange("channelCreate", c.guild ?? undefined, c.name ?? ""));
+  client.on(Events.ChannelDelete, (c) => structureChange("channelDelete", "guild" in c ? c.guild : undefined, "name" in c ? String(c.name ?? "") : ""));
+  client.on(Events.GuildRoleCreate, (r) => structureChange("roleCreate", r.guild, r.name));
+  client.on(Events.GuildRoleDelete, (r) => structureChange("roleDelete", r.guild, r.name));
   client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isButton() && interaction.customId.startsWith("aegis-")) {
       const [kind, approvalId] = interaction.customId.split(":");
@@ -129,13 +196,13 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
       try {
         if (!pending || !interaction.guild || interaction.guild.id !== cfg.devGuildId || pending.guildId !== interaction.guild.id) { await interaction.reply({ content: "Approval tidak ditemukan atau kedaluwarsa.", ephemeral: true }); return; }
         if (kind === "aegis-reject") { pendingApprovals.delete(approvalId!); apiClient.post("/guilds/" + pending.guildId + "/approvals/external/" + approvalId + "/decide", { approverId: interaction.user.id, approve: false }).catch(() => undefined); reportAudit(pending.guildId, interaction.user.id, pending.action, riskForAction(pending.action), "rejected"); await interaction.update({ content: "❌ " + pending.action + " ditolak oleh <@" + interaction.user.id + ">.", components: [] }); return; }
-        if (!pending.targetId) { await interaction.reply({ content: "Target tidak disebut. Ulangi dengan mention member, contoh: ban <@user> karena spam.", ephemeral: true }); return; }
-        const req = { guildId: guildId(pending.guildId), actorId: pending.requesterId as never, action: pending.action, targetId: pending.targetId, params: pending.params };
+        if (!pending.targetId && pending.action.startsWith("member.") && pending.action !== "member.unban") { await interaction.reply({ content: "Target tidak disebut. Ulangi dengan mention member, contoh: ban <@user> karena spam.", ephemeral: true }); return; }
+        const req = { guildId: guildId(pending.guildId), actorId: pending.requesterId as never, action: pending.action, ...(pending.targetId?{targetId:pending.targetId}:{}), params: pending.params };
         if (await apiClient.killSwitchOn().catch(() => false)) { await interaction.reply({ content: "Kill switch aktif, eksekusi dihentikan.", ephemeral: true }); return; }
         policy.consumeApproval(approvalId!, req, interaction.user.id as never);
         apiClient.post("/guilds/" + pending.guildId + "/approvals/external/" + approvalId + "/decide", { approverId: interaction.user.id, approve: true }).catch(() => undefined);
         pendingApprovals.delete(approvalId!);
-        const result = await moderateMember(interaction.guild, pending.action, pending.targetId, pending.params, interaction.user.id);
+        const result = pending.action.startsWith("member.") && pending.action !== "member.unban" ? await moderateMember(interaction.guild, pending.action, pending.targetId!, pending.params, interaction.user.id) : await manageGuild(interaction.guild, pending.action, pending.params, interaction.user.id, pending.targetId);
         log.info("approval executed", { action: pending.action, approverId: interaction.user.id });
         await interaction.update({ content: "✅ Disetujui <@" + interaction.user.id + ">: " + result, components: [] });
       } catch (err) {
@@ -157,7 +224,7 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
         const instruction = ix.options.getString("instruction", true);
         const engine = AiEngine.fromEnv(policy, new BudgetTracker(100_000));
         policy.setKillSwitch(await apiClient.killSwitchOn().catch(() => policy.killSwitch));
-        const result = await engine.plan(guildId(ix.guild.id), ix.user.id as never, instruction, "id");
+        const result = await engine.plan(guildId(ix.guild.id), ix.user.id as never, instruction, "id", guildContext(ix.guild));
         const guild = ix.guild;
         const reply = await executePlan(result, guild.id, ix.user.id, {
           snapshot: () => formatReply("server", toGuildLike(guild), cfg.devGuildId, client.user?.tag ?? "aegis", Math.round(client.ws.ping)),
@@ -170,6 +237,7 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
             return "Channel #" + created.name + " dibuat.";
           },
           moderate: (action, targetId, params) => moderateMember(guild, action, targetId, params, ix.user.id),
+          manage: (action, params, targetId) => manageGuild(guild, action, params, ix.user.id, targetId),
         });
         log.info("ask executed", { guildId: guild.id, actorId: ix.user.id, steps: result.plan.steps.map((x) => x.action) });
         const pending = result.decisions.find((d) => d.kind === "approval_required");

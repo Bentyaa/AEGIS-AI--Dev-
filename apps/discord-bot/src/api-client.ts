@@ -16,8 +16,13 @@ export class ApiClient {
   async audit(guildId: string, actorId: string, action: string, riskLevel: number, outcome: string, idempotencyKey = randomUUID()): Promise<void> {
     await this.post(`/guilds/${guildId}/audit`, { actorId, action, riskLevel, outcome, idempotencyKey });
   }
-  async heartbeat(guildId: string, userTag: string, pingMs: number): Promise<void> {
-    await this.post(`/guilds/${guildId}/bot/heartbeat`, { userTag, pingMs }, 1);
+  async heartbeat(guildId: string, userTag: string, pingMs: number, snapshot?: unknown): Promise<void> {
+    await this.post(`/guilds/${guildId}/bot/heartbeat`, { userTag, pingMs, ...(snapshot ? { snapshot } : {}) }, 1);
+  }
+  async get(path: string): Promise<unknown> {
+    const res = await fetch(this.base + path, { headers: { ...(this.key ? { "x-aegis-key": this.key } : {}) }, signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error("api " + res.status);
+    return res.json();
   }
   async killSwitchOn(): Promise<boolean> {
     const res = await fetch(this.base + "/health", { signal: AbortSignal.timeout(3000) });

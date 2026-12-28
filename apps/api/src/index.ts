@@ -26,6 +26,10 @@ if (process.argv[1]?.endsWith("index.js")) {
     next();
   });
   const port = Number(process.env.PORT ?? 3001);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT tidak valid");
+  if (process.env.NODE_ENV === "production" && !process.env.AEGIS_SESSION_SECRET) throw new Error("AEGIS_SESSION_SECRET wajib di production");
   await app.listen(port);
+  const shutdown = () => { void app.close().then(() => process.exit(0)); };
+  process.once("SIGINT", shutdown); process.once("SIGTERM", shutdown);
   console.log(JSON.stringify({ level: "info", service: "api", msg: "listening", port }));
 }

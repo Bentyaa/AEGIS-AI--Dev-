@@ -26,7 +26,10 @@ async function requireRead(key: string | undefined, req: { headers: Record<strin
 }
 @Controller()
 export class AppController {
-  @Get("health") health() { return { status: "ok", killSwitch: store.killSwitch, db: "postgres-pglite" }; }
+  @Get("health") health() { return { status: "ok", killSwitch: store.killSwitch, db: process.env.DATABASE_URL ? "postgres-configured" : "postgres-pglite", uptimeSec: Math.round(process.uptime()) }; }
+  @Get("health/live") live() { return { status: "alive" }; }
+  @Get("health/ready") ready() { return { status: "ready", db: process.env.DATABASE_URL ? "postgres-configured" : "postgres-pglite" }; }
+  @Get("config/status") configStatus() { const has=(k:string)=>!!process.env[k]; return { oauth: has("DISCORD_CLIENT_SECRET"), apiKey: has("AEGIS_API_KEY"), ai: has("OPENAI_API_KEY"), aiBaseUrl: process.env.OPENAI_BASE_URL ?? "openai-default", modelSmall: process.env.OPENAI_MODEL_SMALL ?? "default", modelStrong: process.env.OPENAI_MODEL_STRONG ?? "default", databaseUrl: has("DATABASE_URL") }; }
   @Get("guilds/:guildId/audit") audit(@Param("guildId") guildId: string, @Headers("x-aegis-key") key?: string) { requireKey(key); return store.listAudit(guildId); }
   @Post("guilds/:guildId/audit") addAudit(@Param("guildId") guildId: string, @Body() body: unknown, @Headers("x-aegis-key") key?: string) {
     requireKey(key);
@@ -62,8 +65,11 @@ export class AppController {
   }
   @Post("guilds/:guildId/bot/heartbeat") heartbeat(@Param("guildId") guildId: string, @Body() body: unknown, @Headers("x-aegis-key") key?: string) {
     requireKey(key);
-    const input = z.object({ userTag: z.string().min(1), pingMs: z.number().min(0).max(60000) }).parse(body);
-    return store.heartbeat({ guildId, ...input });
+    const input = z.object({ userTag: z.string().min(1), pingMs: z.number().min(0).max(60000),
+      snapshot: z.object({ name: z.string().max(200), memberCount: z.number().int().min(0),
+        channels: z.array(z.object({ id: z.string(), name: z.string().max(200), type: z.number() })).max(200),
+        roles: z.array(z.object({ id: z.string(), name: z.string().max(200), position: z.number() })).max(200) }).optional() }).parse(body);
+    return store.heartbeat({ guildId, userTag: input.userTag, pingMs: input.pingMs, ...(input.snapshot?{snapshot:input.snapshot}:{}) });
   }
   @Get("guilds/:guildId/bot/status") botStatus(@Param("guildId") guildId: string, @Headers("x-aegis-key") key?: string) { requireKey(key); return store.botStatus(guildId); }
   @Get("guilds/:guildId/alerts") alerts(@Param("guildId") guildId: string, @Headers("x-aegis-key") key?: string) { requireKey(key); return store.listAlerts(guildId); }

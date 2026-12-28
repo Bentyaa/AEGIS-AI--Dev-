@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 export interface AuditRow { id: string; guildId: string; actorId: string; action: string; riskLevel: number; outcome: string; at: string; idempotencyKey?: string }
 export interface ApprovalRow { id: string; guildId: string; requesterId: string; action: string; status: "pending"|"approved"|"rejected"; expiresAt: string; externalId?: string; targetId?: string }
-export interface BotHeartbeat { guildId: string; userTag: string; pingMs: number; at: string }
+export interface GuildSnapshot { name: string; memberCount: number; channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;position:number}> }
+export interface BotHeartbeat { guildId: string; userTag: string; pingMs: number; at: string; snapshot?: GuildSnapshot }
 /** Phase 3 store: in-memory default; Prisma/Postgres takes over when DATABASE_URL + generated client are available (engine download blocked in Muse workspace, works on Windows/VPS). Every query is guild-scoped. */
 export interface KnowledgeRow { id: string; guildId: string; title: string; body: string; tags: string[]; at: string }
 export class Store {

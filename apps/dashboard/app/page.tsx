@@ -7,7 +7,8 @@ interface Audit { id: string; action: string; actorId: string; outcome: string; 
 interface Approval { id: string; action: string; requesterId: string; status: string; expiresAt: string }
 interface Analytics { auditTotal: number; byAction: Record<string, number>; approvals: { pending: number; approved: number; rejected: number }; knowledgeDocs: number }
 interface KnowledgeHit { id: string; title: string; body: string; score: number }
-interface BotStatus { online: boolean; userTag?: string; pingMs?: number; at?: string }
+interface BotStatus { online: boolean; userTag?: string; pingMs?: number; at?: string; snapshot?: { name: string; memberCount: number; channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;position:number}> } }
+interface ConfigStatus { oauth: boolean; ai: boolean; aiBaseUrl: string; modelSmall: string; modelStrong: string; databaseUrl: boolean }
 export default function Page() {
   const [health, setHealth] = useState<Health | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
@@ -18,10 +19,11 @@ export default function Page() {
   const [hits, setHits] = useState<KnowledgeHit[]>([]);
   const [bot, setBot] = useState<BotStatus | null>(null);
   const [alerts, setAlerts] = useState<Audit[]>([]);
+  const [config, setConfig] = useState<ConfigStatus | null>(null);
   const [me, setMe] = useState<{ username: string; role: string; csrf: string } | null>(null);
   const load = useCallback(async () => {
     try {
-      const [h, a, ap, an, bs, al, meRes] = await Promise.all([
+      const [h, a, ap, an, bs, al, meRes, cfg] = await Promise.all([
         fetch(API + "/health").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/audit").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/approvals").then((r) => r.json()),
@@ -29,11 +31,12 @@ export default function Page() {
         fetch(API + "/guilds/" + GUILD + "/bot/status").then((r) => r.json()).catch(() => null),
         fetch(API + "/guilds/" + GUILD + "/alerts").then((r) => r.json()).catch(() => []),
         fetch(API + "/auth/me", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(API + "/config/status").then((r) => r.json()).catch(() => null),
       ]);
-      setMe(meRes); setHealth(h); setAnalytics(an); setBot(bs); setAlerts(Array.isArray(al) ? al : []); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
+      setConfig(cfg); setMe(meRes); setHealth(h); setAnalytics(an); setBot(bs); setAlerts(Array.isArray(al) ? al : []); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
     } catch { setError("API tidak terjangkau di " + API + ". Jalankan API dulu: npm run dev:api"); }
   }, []);
-  useEffect(() => { void load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { void load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
   const toggleKill = async () => {
     await fetch(API + "/kill-switch", { method: "POST", credentials: "include", headers: { "content-type": "application/json", ...(me ? { "x-csrf-token": me.csrf } : {}) }, body: JSON.stringify({ on: !(health?.killSwitch ?? false) }) });
     await load();
@@ -58,6 +61,14 @@ export default function Page() {
         <div style={card}><h3>Approval menunggu</h3><p>{approvals.filter((a) => a.status === "pending").length}</p></div>
         <div style={card}><h3>Audit tercatat</h3><p>{audit.length}</p></div>
       </section>
+      <section style={card}><h2>Server (data bot terakhir)</h2>
+        {bot?.snapshot ? <div><p><b>{bot.snapshot.name}</b> · {bot.snapshot.memberCount} member · {bot.snapshot.channels.length} channel · {bot.snapshot.roles.length} role</p>
+        <p style={{ color: "#94A3B8" }}>Channel: {bot.snapshot.channels.map((c) => "#" + c.name).join(", ") || "—"}</p>
+        <p style={{ color: "#94A3B8" }}>Role: {[...bot.snapshot.roles].sort((x,y)=>y.position-x.position).map((r) => r.name).join(", ") || "—"}</p></div>
+        : <p>Belum ada snapshot. Jalankan bot agar heartbeat mengirim data server.</p>}</section>
+      <section style={card}><h2>AI &amp; Database</h2>
+        {config ? <p>AI {config.ai ? "aktif" : "belum dikonfigurasi"} · model {config.modelSmall} / {config.modelStrong} · provider {config.aiBaseUrl}<br/>Database {config.databaseUrl ? "PostgreSQL server terkonfigurasi" : "PGlite lokal (development)"} · OAuth {config.oauth ? "aktif" : "belum"}</p>
+        : <p>Memuat status konfigurasi…</p>}</section>
       <section style={card}><h2>Approval Center</h2>
         {approvals.length === 0 ? <p style={{ color: "#94A3B8" }}>Belum ada approval.</p> : approvals.map((a) => (
           <div key={a.id} style={{ display: "flex", gap: 12, alignItems: "center", borderTop: "1px solid #7C3AED55", padding: "10px 0" }}>

@@ -4,7 +4,7 @@ export const HIGH_RISK_ACTIONS = new Set(["member.kick","member.ban","member.unb
 export function riskForAction(action: string): RiskLevel {
   if (HIGH_RISK_ACTIONS.has(action)) return 3;
   if (action.endsWith(".delete") || action.includes("timeout")) return 2;
-  if (action.endsWith(".create") || action.endsWith(".update") || action.endsWith(".assign") || action.endsWith(".warn")) return 1;
+  if (action.endsWith(".create") || action.endsWith(".update") || action.endsWith(".assign") || action.endsWith(".warn") || action.endsWith(".rename") || action.endsWith(".topic") || action.endsWith(".send") || action.endsWith(".remove")) return 1;
   return 0;
 }
 /** Bot may only act on targets strictly below its highest role; actor must outrank target too. */
@@ -50,4 +50,12 @@ export class SpamMonitor {
       return this.emit({ kind: "join_raid", guildId, detail: list.length + " joins in " + this.cfg.raidWindowMs / 1000 + "s", at: now }, guildId + ":raid");
     return undefined;
   }
+}
+
+/** Monitor thresholds configurable via env (Phase 15), sane bounds. */
+export function monitorConfigFromEnv(env: Record<string,string|undefined>=process.env): MonitorConfig {
+  const n=(k:string,d:number,min:number,max:number)=>{const v=Number(env[k]);return Number.isFinite(v)?Math.min(max,Math.max(min,Math.floor(v))):d;};
+  return { floodCount:n("AEGIS_FLOOD_COUNT",5,2,50), floodWindowMs:n("AEGIS_FLOOD_WINDOW_MS",15000,1000,300000),
+    mentionLimit:n("AEGIS_MENTION_LIMIT",6,2,50), raidJoins:n("AEGIS_RAID_JOINS",8,2,100),
+    raidWindowMs:n("AEGIS_RAID_WINDOW_MS",30000,1000,600000), cooldownMs:n("AEGIS_MONITOR_COOLDOWN_MS",60000,0,3600000) };
 }

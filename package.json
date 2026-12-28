@@ -22,7 +22,13 @@
     "dev:api": "node apps/api/dist/index.js",
     "check:bot": "npm run build && node apps/discord-bot/dist/index.js --check",
     "dev:dashboard": "npm run dev --workspace @aegis/dashboard",
-    "build:dashboard": "npm run build --workspace @aegis/dashboard"
+    "build:dashboard": "npm run build --workspace @aegis/dashboard",
+    "start:api": "node apps/api/dist/index.js",
+    "start:bot": "node apps/discord-bot/dist/index.js",
+    "start:dashboard": "npm run start --workspace @aegis/dashboard",
+    "validate:env": "node scripts/validate-env.mjs",
+    "backup": "node scripts/backup-pglite.mjs",
+    "build:all": "npm run build && npm run build:dashboard"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",
