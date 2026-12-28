@@ -74,6 +74,7 @@ export async function executePlan(result: PlanResult, guildIdStr: string, actorI
     else if (step.action === "channel.list") outcome = "✅ Channel:\n" + exec.channels();
     else if (step.action === "channel.create") outcome = "✅ " + await exec.createChannel(String(step.params.name ?? "baru"));
     else if (step.action === "member.warn" && step.targetId && exec.moderate) outcome = "✅ " + await exec.moderate(step.action, step.targetId, step.params);
+    else if (step.action === "chat.answer") outcome = "💬 " + String(step.params.text ?? step.reason);
     else if (step.action === "knowledge.search") outcome = "📚 " + (exec.searchKnowledge ? exec.searchKnowledge(String(step.params.query ?? "")) : searchKnowledgeSeed(String(step.params.query ?? "")));
     else outcome = "⚠️ " + step.action + " belum didukung executor Phase 5.";
     auditLog.push({ at: new Date().toISOString(), guildId: guildIdStr, actorId, action: step.action, outcome: decision.kind });
