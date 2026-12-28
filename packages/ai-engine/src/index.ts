@@ -25,7 +25,8 @@ export const PlanSchema = z.object({ locale: z.enum(["id","en"]), summary: z.str
 export type Plan = z.infer<typeof PlanSchema>;
 export interface PlanProvider { name: string; plan(input: { instruction: string; locale: Locale; model: string }): Promise<{ plan: Plan; inputTokens: number; outputTokens: number }> }
 export interface ModelPrice { inputPer1M: number; outputPer1M: number }
-export const DEFAULT_MODELS = { small: process.env.OPENAI_MODEL_SMALL ?? "gpt-5-mini", strong: process.env.OPENAI_MODEL_STRONG ?? "gpt-5" };
+export const modelForTier = (tier: "small" | "strong") => tier === "small" ? (process.env.OPENAI_MODEL_SMALL ?? "gpt-5-mini") : (process.env.OPENAI_MODEL_STRONG ?? "gpt-5");
+export const DEFAULT_MODELS = { get small() { return modelForTier("small"); }, get strong() { return modelForTier("strong"); } };
 /** Prices are configurable estimates (USD per 1M tokens); recheck vendor pricing before locking budgets. */
 export const DEFAULT_PRICES: Record<string, ModelPrice> = { small: { inputPer1M: 0.25, outputPer1M: 2 }, strong: { inputPer1M: 1.25, outputPer1M: 10 } };
 export function estimateCostUsd(tier: "small"|"strong", inputTokens: number, outputTokens: number): number {
