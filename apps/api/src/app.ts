@@ -67,11 +67,14 @@ export class AppController {
   }
   @Get("guilds/:guildId/bot/status") botStatus(@Param("guildId") guildId: string, @Headers("x-aegis-key") key?: string) { requireKey(key); return store.botStatus(guildId); }
   @Get("guilds/:guildId/alerts") alerts(@Param("guildId") guildId: string, @Headers("x-aegis-key") key?: string) { requireKey(key); return store.listAlerts(guildId); }
-  @Get("auth/discord") authDiscord(@Res() res: { redirect: (url: string) => void }) {
+  @Get("auth/discord") authDiscord(@Res() res: { redirect: (url: string) => void; setHeader: (n: string, v: string) => void }) {
     if (!process.env.DISCORD_CLIENT_SECRET) { res.redirect("http://localhost:3000/?auth=not-configured"); return; }
-    res.redirect(discordAuthorizeUrl(newSessionId()));
+    const state = newSessionId();
+    res.setHeader("Set-Cookie", `aegis_oauth_state=${signSessionId(state)}; HttpOnly; Path=/auth; Max-Age=600; SameSite=Lax`);
+    res.redirect(discordAuthorizeUrl(state));
   }
-  @Get("auth/discord/callback") async authCallback(@Query("code") code: string, @Res() res: { redirect: (url: string) => void; setHeader: (n: string, v: string) => void }) {
+  @Get("auth/discord/callback") async authCallback(@Query("code") code: string, @Query("state") state: string, @Req() req: { headers: Record<string, string | undefined> }, @Res() res: { redirect: (url: string) => void; setHeader: (n: string, v: string) => void }) {
+    if (!state || verifySessionCookie(cookie(req, "aegis_oauth_state")) !== state) { res.redirect("http://localhost:3000/?auth=state-mismatch"); return; }
     const tokenRes = await fetch("https://discord.com/api/oauth2/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: process.env.DISCORD_CLIENT_ID ?? "", client_secret: process.env.DISCORD_CLIENT_SECRET ?? "", grant_type: "authorization_code", code: code ?? "", redirect_uri: process.env.AEGIS_OAUTH_REDIRECT ?? "http://localhost:3001/auth/discord/callback" }) });
     if (!tokenRes.ok) { res.redirect("http://localhost:3000/?auth=failed"); return; }

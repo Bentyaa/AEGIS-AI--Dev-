@@ -14,3 +14,12 @@ Prisma 7.10.1 pair + skema 9 tabel sudah ada; engine download Prisma terblokir p
 Test 34/34: persistensi restart, guild isolation, kill switch persisten, session save/revoke, allowlist admin vs ditolak, cookie signature, CSRF token. Lint + secret scan bersih, dashboard build sukses.
 ## Belum
 OAuth live (client secret), Prisma client generate, server Postgres terpisah, backup/restore terjadwal.
+
+## Final Validation (2026-12-28)
+- OAuth state validation ditambahkan (cookie httpOnly + state cocok, anti login CSRF). Dokumentasi portal: docs/DISCORD_OAUTH_SETUP.md.
+- OAuth live: **BLOCKED** — DISCORD_CLIENT_SECRET belum dimasukkan Bent via secure environment/.env. Tidak diminta lewat chat, tidak dikarang.
+- Prisma validate/generate: **BLOCKED di workspace Muse** — download engine Prisma gagal lewat proxy (retry habis). Solusi aman: jalankan di Windows Bent `cd packages\database; npx prisma validate; npx prisma generate`, atau VPS. Versi tidak diganti.
+- PostgreSQL server terpisah: **BLOCKED** — tidak ada Docker/Postgres server lokal dan layanan berbayar tidak diizinkan. PGlite dipertahankan untuk development, data tidak dihapus.
+- Backup/restore: **TERBUKTI** — folder database disalin saat API mati ke lokasi terpisah, API dijalankan dari salinan itu, audit phase11.persist terbaca utuh, health ok. Prosedur: docs/BACKUP_RESTORE.md.
+- Security lokal teruji: session revocation, allowlist backend, CSRF, API key tidak ke browser, secret tidak di log (secret scan bersih).
+- Kesimpulan: Phase 11 **belum ACCEPTED keseluruhan** sampai OAuth live, Prisma generate, dan Postgres server terverifikasi. Implementasi lokal diterima.
