@@ -44,7 +44,11 @@ export default function Page() {
   const card = { background: "rgba(19,20,38,0.55)", border: "1px solid rgba(248,250,252,0.14)", borderRadius: 20, padding: 20, boxShadow: "0 8px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(248,250,252,0.12)", backdropFilter: "blur(18px) saturate(160%)", WebkitBackdropFilter: "blur(18px) saturate(160%)" } as const;
   return (
     <main style={{ maxWidth: 960, margin: "0 auto", padding: 24, display: "grid", gap: 16 }}>
-      <header><h1 style={{ margin: 0, letterSpacing: 2 }}>AEGIS <span style={{ color: "#FF6E6B" }}>AI</span></h1><div style={{ height: 6, borderRadius: 999, margin: "12px 0", background: "linear-gradient(90deg,#FF9E7D,#FF6E6B,#D946EF,#7C3AED)", boxShadow: "0 0 18px #D946EF88" }} /><p style={{ color: "#94A3B8" }}>Dashboard server AEGIS Dev · guild {GUILD}</p></header>
+      <header><h1 style={{ margin: 0, letterSpacing: 2 }}>AEGIS <span style={{ color: "#FF6E6B" }}>AI</span></h1><div style={{ height: 6, borderRadius: 999, margin: "12px 0", background: "linear-gradient(90deg,#FF9E7D,#FF6E6B,#D946EF,#7C3AED)", boxShadow: "0 0 18px #D946EF88" }} /><p style={{ color: "#94A3B8" }}>Dashboard server AEGIS Dev · guild {GUILD}</p>
+        {me ? <p>Login sebagai <b>{me.username}</b> ({me.role}) <button onClick={async () => { await fetch(API + "/auth/logout", { method: "POST", credentials: "include" }); setMe(null); }} style={{ marginLeft: 8, padding: "6px 12px", borderRadius: 8, border: "1px solid rgba(248,250,252,0.25)", background: "transparent", color: "#F8FAFC", cursor: "pointer" }}>Logout</button></p>
+          : <p><a href={API + "/auth/discord"} style={{ color: "#22D3EE" }}>Login dengan Discord</a> <span style={{ color: "#94A3B8" }}>(hanya admin/viewer terdaftar)</span></p>}
+        <p><span style={{ color: bot?.online ? "#22D3EE" : "#FF6E6B" }}>●</span> Bot {bot?.online ? "online" : "offline"}{bot?.userTag ? " · " + bot.userTag : ""}{bot?.pingMs !== undefined ? " · ping " + bot.pingMs + "ms" : ""}</p>
+      </header>
       {error && <div style={{ ...card, borderColor: "#FF6E6B" }}>{error}</div>}
       <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 16 }}>
         <div style={card}><h3>Status API</h3><p>{health ? health.status + " · db " + health.db : "memuat…"}</p></div>
