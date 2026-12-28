@@ -54,3 +54,19 @@ test("knowledge search ranking + analytics guild isolation", async () => {
   assert.equal(a.auditTotal, 1); assert.equal(a.byAction["member.ban"], 1); assert.equal(a.knowledgeDocs, 1);
   assert.equal(s.analytics("g2").auditTotal, 0);
 });
+test("phase10 idempotency, approval sync, heartbeat, alerts", async () => {
+  const { Store } = await import("../apps/api/dist/store.js");
+  const s = new Store();
+  const a1 = s.addAudit({ guildId: "g1", actorId: "u1", action: "monitor.message_flood", riskLevel: 1, outcome: "5 in 15s", idempotencyKey: "evt-12345678" });
+  const a2 = s.addAudit({ guildId: "g1", actorId: "u1", action: "monitor.message_flood", riskLevel: 1, outcome: "5 in 15s", idempotencyKey: "evt-12345678" });
+  assert.equal(a1.id, a2.id); assert.equal(s.listAudit("g1").length, 1);
+  assert.equal(s.listAlerts("g1").length, 1); assert.equal(s.listAlerts("g2").length, 0);
+  const ap = s.addApproval({ guildId: "g1", requesterId: "u1", action: "member.ban", externalId: "ext-1", targetId: "u9", expiresAt: new Date(Date.now()+300000).toISOString() });
+  const apDup = s.addApproval({ guildId: "g1", requesterId: "u1", action: "member.ban", externalId: "ext-1", expiresAt: new Date(Date.now()+300000).toISOString() });
+  assert.equal(ap.id, apDup.id);
+  assert.throws(() => s.decideByExternalId("g1", "ext-1", "u1", true), /own action/);
+  assert.equal(s.decideByExternalId("g1", "ext-1", "admin", false).status, "rejected");
+  assert.throws(() => s.decideByExternalId("g1", "ext-1", "admin", true), /already decided/);
+  s.heartbeat({ guildId: "g1", userTag: "AEGIS AI (Dev)#0244", pingMs: 42 });
+  assert.equal(s.botStatus("g1").online, true); assert.equal(s.botStatus("g2").online, false);
+});

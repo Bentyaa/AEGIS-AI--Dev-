@@ -7,6 +7,7 @@ interface Audit { id: string; action: string; actorId: string; outcome: string; 
 interface Approval { id: string; action: string; requesterId: string; status: string; expiresAt: string }
 interface Analytics { auditTotal: number; byAction: Record<string, number>; approvals: { pending: number; approved: number; rejected: number }; knowledgeDocs: number }
 interface KnowledgeHit { id: string; title: string; body: string; score: number }
+interface BotStatus { online: boolean; userTag?: string; pingMs?: number; at?: string }
 export default function Page() {
   const [health, setHealth] = useState<Health | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
@@ -15,15 +16,19 @@ export default function Page() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<KnowledgeHit[]>([]);
+  const [bot, setBot] = useState<BotStatus | null>(null);
+  const [alerts, setAlerts] = useState<Audit[]>([]);
   const load = useCallback(async () => {
     try {
-      const [h, a, ap, an] = await Promise.all([
+      const [h, a, ap, an, bs, al] = await Promise.all([
         fetch(API + "/health").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/audit").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/approvals").then((r) => r.json()),
         fetch(API + "/guilds/" + GUILD + "/analytics").then((r) => r.json()).catch(() => null),
+        fetch(API + "/guilds/" + GUILD + "/bot/status").then((r) => r.json()).catch(() => null),
+        fetch(API + "/guilds/" + GUILD + "/alerts").then((r) => r.json()).catch(() => []),
       ]);
-      setHealth(h); setAnalytics(an); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
+      setHealth(h); setAnalytics(an); setBot(bs); setAlerts(Array.isArray(al) ? al : []); setAudit(Array.isArray(a) ? a : []); setApprovals(Array.isArray(ap) ? ap : []); setError("");
     } catch { setError("API tidak terjangkau di " + API + ". Jalankan API dulu: npm run dev:api"); }
   }, []);
   useEffect(() => { void load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
@@ -64,6 +69,10 @@ export default function Page() {
           <button onClick={async () => { const r = await fetch(API + "/guilds/" + GUILD + "/knowledge/search?q=" + encodeURIComponent(query)).then((x) => x.json()).catch(() => []); setHits(Array.isArray(r) ? r : []); }} style={{ padding: "10px 16px", borderRadius: 10, border: 0, cursor: "pointer", background: "linear-gradient(90deg,#FF6E6B,#D946EF)", color: "#fff" }}>Cari</button>
         </div>
         {hits.map((h) => <div key={h.id} style={{ borderTop: "1px solid rgba(124,58,237,0.3)", padding: "10px 0" }}><b>{h.title}</b> <span style={{ color: "#22D3EE" }}>skor {h.score}</span><br />{h.body}</div>)}
+      </section>
+      <section style={card}><h2>Security Alerts</h2>
+        {alerts.length === 0 ? <p style={{ color: "#94A3B8" }}>Belum ada alert dari bot.</p> :
+          [...alerts].reverse().slice(0, 20).map((a) => <div key={a.id} style={{ borderTop: "1px solid rgba(124,58,237,0.3)", padding: "8px 0" }}><b>{a.action}</b> · {a.outcome}<br /><span style={{ color: "#94A3B8" }}>{a.actorId} · {new Date(a.at).toLocaleString("id-ID")}</span></div>)}
       </section>
       <section style={card}><h2>Audit Log</h2>
         {audit.length === 0 ? <p style={{ color: "#94A3B8" }}>Belum ada audit.</p> : audit.slice().reverse().map((a) => (

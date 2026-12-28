@@ -5,7 +5,8 @@ import { AegisError, guildId, parseEnv, type Env } from "@aegis/shared";
 import { createLogger, type Logger } from "@aegis/observability";
 import { listChannels, snapshotGuild, type GuildLike } from "@aegis/discord-integration";
 import { PolicyEngine } from "@aegis/policy-engine";
-import { SpamMonitor } from "@aegis/security";
+import { SpamMonitor, riskForAction } from "@aegis/security";
+import { apiClient, reportAudit } from "./api-client.js";
 
 /** Least privilege: Guilds + GuildMessages (Phase 7 flood detection; not privileged). No GuildMembers, no MessageContent: content is never read. */
 export const INTENTS = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] as const;
@@ -65,6 +66,7 @@ export async function executePlan(result: PlanResult, guildIdStr: string, actorI
     let outcome: string;
     if (decision.kind === "approval_required") {
       pendingApprovals.set(decision.approval.id, { approvalId: decision.approval.id, guildId: guildIdStr, requesterId: actorId, action: step.action, ...(step.targetId ? { targetId: step.targetId } : {}), params: step.params });
+      apiClient.post("/guilds/" + guildIdStr + "/approvals", { requesterId: actorId, action: step.action, externalId: decision.approval.id, ...(step.targetId ? { targetId: step.targetId } : {}) }).catch(() => undefined);
       outcome = "⏳ " + step.action + (step.targetId ? " <@" + step.targetId + ">" : "") + " butuh approval manusia (5 menit, sekali pakai). Admin lain tekan tombol Approve di bawah.";
     }
     else if (decision.kind === "deny") outcome = "⛔ " + step.action + " ditolak policy (" + decision.reason + ").";
@@ -75,6 +77,7 @@ export async function executePlan(result: PlanResult, guildIdStr: string, actorI
     else if (step.action === "knowledge.search") outcome = "📚 " + (exec.searchKnowledge ? exec.searchKnowledge(String(step.params.query ?? "")) : searchKnowledgeSeed(String(step.params.query ?? "")));
     else outcome = "⚠️ " + step.action + " belum didukung executor Phase 5.";
     auditLog.push({ at: new Date().toISOString(), guildId: guildIdStr, actorId, action: step.action, outcome: decision.kind });
+    reportAudit(guildIdStr, actorId, step.action, riskForAction(step.action), decision.kind);
     lines.push(outcome);
   }
   lines.push("— provider " + result.provider + " · tier " + result.tier + " · " + (result.inputTokens + result.outputTokens) + " token · estimasi $" + result.costUsd.toFixed(4));
@@ -94,12 +97,15 @@ export async function moderateMember(guild: Guild, action: string, targetId: str
   else throw new AegisError("ACTION_UNSUPPORTED", action);
   moderationCases.push({ at: new Date().toISOString(), guildId: guild.id, moderatorId, targetId, type: action, reason });
   auditLog.push({ at: new Date().toISOString(), guildId: guild.id, actorId: moderatorId, action, outcome: "executed" });
+  reportAudit(guild.id, moderatorId, action, riskForAction(action), "executed");
   return action + " <@" + targetId + "> dijalankan. Alasan: " + reason;
 }
 export interface BotHandle { client: Client; start(): Promise<void>; stop(): Promise<void> }
 export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bot"), policy = new PolicyEngine()): BotHandle {
   const client = new Client({ intents: [...INTENTS] });
-  client.once(Events.ClientReady, (c) => log.info("ready", { user: c.user.tag, guilds: c.guilds.cache.size }));
+  client.once(Events.ClientReady, (c) => { log.info("ready", { user: c.user.tag, guilds: c.guilds.cache.size });
+    const beat = () => apiClient.heartbeat(cfg.devGuildId, c.user.tag, Math.max(0, Math.round(client.ws.ping))).catch(() => undefined);
+    void beat(); setInterval(beat, 15000).unref(); });
   client.on(Events.ShardDisconnect, (e, id) => log.warn("gateway disconnect", { shard: id, code: e.code }));
   client.on(Events.ShardResume, (id) => log.info("gateway resumed", { shard: id }));
   client.on(Events.ShardReconnecting, (id) => log.warn("gateway reconnecting", { shard: id }));
@@ -110,6 +116,7 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
     if (alert) {
       log.warn("monitor alert", { kind: alert.kind, userId: alert.userId, detail: alert.detail });
       auditLog.push({ at: new Date().toISOString(), guildId: message.guild.id, actorId: message.author.id, action: "monitor." + alert.kind, outcome: alert.detail });
+      reportAudit(message.guild.id, message.author.id, "monitor." + alert.kind, 1, alert.detail);
       if (message.channel.isTextBased() && "send" in message.channel)
         await message.channel.send("⚠️ AEGIS monitor: " + alert.kind + " terdeteksi dari <@" + message.author.id + "> (" + alert.detail + "). Dicatat untuk admin, tidak ada aksi otomatis.").catch(() => undefined);
     }
@@ -120,10 +127,12 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
       const pending = pendingApprovals.get(approvalId!);
       try {
         if (!pending || !interaction.guild || interaction.guild.id !== cfg.devGuildId || pending.guildId !== interaction.guild.id) { await interaction.reply({ content: "Approval tidak ditemukan atau kedaluwarsa.", ephemeral: true }); return; }
-        if (kind === "aegis-reject") { pendingApprovals.delete(approvalId!); await interaction.update({ content: "❌ " + pending.action + " ditolak oleh <@" + interaction.user.id + ">.", components: [] }); return; }
+        if (kind === "aegis-reject") { pendingApprovals.delete(approvalId!); apiClient.post("/guilds/" + pending.guildId + "/approvals/external/" + approvalId + "/decide", { approverId: interaction.user.id, approve: false }).catch(() => undefined); reportAudit(pending.guildId, interaction.user.id, pending.action, riskForAction(pending.action), "rejected"); await interaction.update({ content: "❌ " + pending.action + " ditolak oleh <@" + interaction.user.id + ">.", components: [] }); return; }
         if (!pending.targetId) { await interaction.reply({ content: "Target tidak disebut. Ulangi dengan mention member, contoh: ban <@user> karena spam.", ephemeral: true }); return; }
         const req = { guildId: guildId(pending.guildId), actorId: pending.requesterId as never, action: pending.action, targetId: pending.targetId, params: pending.params };
+        if (await apiClient.killSwitchOn().catch(() => false)) { await interaction.reply({ content: "Kill switch aktif, eksekusi dihentikan.", ephemeral: true }); return; }
         policy.consumeApproval(approvalId!, req, interaction.user.id as never);
+        apiClient.post("/guilds/" + pending.guildId + "/approvals/external/" + approvalId + "/decide", { approverId: interaction.user.id, approve: true }).catch(() => undefined);
         pendingApprovals.delete(approvalId!);
         const result = await moderateMember(interaction.guild, pending.action, pending.targetId, pending.params, interaction.user.id);
         log.info("approval executed", { action: pending.action, approverId: interaction.user.id });
@@ -146,6 +155,7 @@ export function createBot(cfg: BotConfig, log: Logger = createLogger("discord-bo
         await ix.deferReply({ ephemeral: true });
         const instruction = ix.options.getString("instruction", true);
         const engine = AiEngine.fromEnv(policy, new BudgetTracker(100_000));
+        policy.setKillSwitch(await apiClient.killSwitchOn().catch(() => policy.killSwitch));
         const result = await engine.plan(guildId(ix.guild.id), ix.user.id as never, instruction, "id");
         const guild = ix.guild;
         const reply = await executePlan(result, guild.id, ix.user.id, {
