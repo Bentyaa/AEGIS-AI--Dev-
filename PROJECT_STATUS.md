@@ -13,3 +13,5 @@
 - Phase 9 ✅ lokal 2026-12-28 (knowledge search + analytics API/dashboard/bot seed, test 32/32); uji Discord nyata lulus, bot online lagi.
 
 - Phase 10 ✅ ACCEPTED 2026-12-28 (bot→API audit/alert/approval/heartbeat, kill switch backend terbukti menolak channel.create, test 33/33); store masih in-memory.
+
+- Phase 11 ✅ 2026-12-28 (Postgres PGlite persisten terbukti restart, Discord OAuth + allowlist + session/CSRF, test 34/34); OAuth live menunggu client secret.

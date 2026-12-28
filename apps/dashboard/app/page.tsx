@@ -18,6 +18,7 @@ export default function Page() {
   const [hits, setHits] = useState<KnowledgeHit[]>([]);
   const [bot, setBot] = useState<BotStatus | null>(null);
   const [alerts, setAlerts] = useState<Audit[]>([]);
+  const [me, setMe] = useState<{ username: string; role: string; csrf: string } | null>(null);
   const load = useCallback(async () => {
     try {
       const [h, a, ap, an, bs, al] = await Promise.all([
@@ -33,7 +34,7 @@ export default function Page() {
   }, []);
   useEffect(() => { void load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
   const toggleKill = async () => {
-    await fetch(API + "/kill-switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: !(health?.killSwitch ?? false) }) });
+    await fetch(API + "/kill-switch", { method: "POST", credentials: "include", headers: { "content-type": "application/json", ...(me ? { "x-csrf-token": me.csrf } : {}) }, body: JSON.stringify({ on: !(health?.killSwitch ?? false) }) });
     await load();
   };
   const decide = async (id: string, decision: string) => {

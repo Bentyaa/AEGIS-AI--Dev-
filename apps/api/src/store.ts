@@ -48,4 +48,4 @@ export class Store {
     a.status=approve?"approved":"rejected"; return a;
   }
 }
-export const store = new Store();
+

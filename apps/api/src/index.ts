@@ -2,10 +2,13 @@ import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.js";
 export { AppModule, AppController } from "./app.js";
-export { store, Store } from "./store.js";
+export { Store } from "./store.js";
+export { store } from "./app.js";
+import { store } from "./app.js";
 if (process.argv[1]?.endsWith("index.js")) {
+  await store.init();
   const app = await NestFactory.create(AppModule);
-  app.enableCors({ origin: [/^http:\/\/localhost:\d+$/] });
+  app.enableCors({ origin: [/^http:\/\/localhost:\d+$/], credentials: true });
   const hits = new Map<string, { n: number; reset: number }>();
   app.use((req: { ip?: string }, res: { status: (c: number) => { json: (b: unknown) => void } }, next: () => void) => {
     const now = Date.now(); const key = req.ip ?? "local"; const cur = hits.get(key);
