@@ -23,3 +23,9 @@ OAuth live (client secret), Prisma client generate, server Postgres terpisah, ba
 - Backup/restore: **TERBUKTI** — folder database disalin saat API mati ke lokasi terpisah, API dijalankan dari salinan itu, audit phase11.persist terbaca utuh, health ok. Prosedur: docs/BACKUP_RESTORE.md.
 - Security lokal teruji: session revocation, allowlist backend, CSRF, API key tidak ke browser, secret tidak di log (secret scan bersih).
 - Kesimpulan: Phase 11 **belum ACCEPTED keseluruhan** sampai OAuth live, Prisma generate, dan Postgres server terverifikasi. Implementasi lokal diterima.
+
+## Unblock results (2026-12-28, Windows Bent)
+- Prisma schema formatting fixed (multiline models; one-line models were invalid).
+- Windows: `prisma validate` valid, `prisma generate` Prisma Client v7.10.1, exit 0.
+- OAuth env present in Bent's local .env; live Discord OAuth login proven on Windows dashboard: "Login sebagai kyy_lock (admin)" with Logout. Fixes needed: dashboard login UI insertion, API .env loader, dashboard /auth/me fetch.
+- Remaining production blocker: separate PostgreSQL server (PGlite embedded retained locally).
